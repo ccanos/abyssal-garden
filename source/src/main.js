@@ -398,6 +398,13 @@ const SL = new Float32Array(48), ibSling = buf(SL, BU.VERTEX), SPEAR = meshes[27
 // spear state: 0-2 origin, 3-5 direction, 6 distance along it, 7 speed, 8-10 offset of its picture at the start,
 // 11 time, 12-14 tip as drawn, 15-17 direction as drawn, 18-20 where it stopped
 const SP = new Float64Array(21);
+// where lionfish j is at time t, into LP (the same motion as vsLion); returns how calm it is
+const LP = new Float64Array(3);
+const lionAt = (j, t) => {
+  const by = LIONS[j + 5], q = floor(by), w = 1 - q / 100, r = (by - q) * w, ph = LIONS[j + 7] * TAU;
+  LP[0] = LIONS[j] + r * sin(t * 0.11 + ph); LP[1] = LIONS[j + 1] + 0.12 * w * sin(t * 0.23 + ph * 3); LP[2] = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2);
+  return w;
+};
 let hunt = false, slS = 0, pull = 0, rise = 0, held = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back
 const slot = (k, x, y, z, len, dx, dy, dz, kind) => { const o = k * 8; SL[o] = x; SL[o + 1] = y; SL[o + 2] = z; SL[o + 3] = len; SL[o + 4] = dx; SL[o + 5] = dy; SL[o + 6] = dz; SL[o + 7] = kind; };
 const tally = () => { $('n').textContent = nGot < nLion ? `Lionfish ${nGot} / ${nLion}` : `All ${nLion} lionfish caught`; };
@@ -434,15 +441,15 @@ function sling(dt) {
     let best = 1e9;
     for (let j = 0; j < LIONS.length; j += 8) {
       const sz = LIONS[j + 6]; if (sz <= 0) continue;
-      const ph = LIONS[j + 7] * TAU, r = LIONS[j + 5];
-      const qx = LIONS[j] + r * sin(t * 0.11 + ph) - SP[0], qy = LIONS[j + 1] + 0.12 * sin(t * 0.23 + ph * 3) - SP[1], qz = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2) - SP[2];
+      lionAt(j, t); const qx = LP[0] - SP[0], qy = LP[1] - SP[1], qz = LP[2] - SP[2];
       let al2 = qx * dx + qy * dy + qz * dz; al2 = al2 < s1 ? s1 : al2 > s2 ? s2 : al2;
       const ex = qx - dx * al2, ey = qy - dy * al2, ez = qz - dz * al2, lim = 0.3 * sz + 0.1;
       if (ex * ex + ey * ey + ez * ez < lim * lim && al2 < best) { best = al2; got = j; }
     }
     if (got >= 0) { LIONS[got + 6] = -LIONS[got + 6]; stop(); SFX(130, 45, 0.3, 0.35); }
-    else if (px * px + pz * pz < 22000 && py > -54 && py < -2 && sdAt(px, py, pz) > 0) { stop(); SFX(700, 250, 0.07, 0.15); }
-    else if (SP[11] > 1.1 || SP[7] < 2.5) stop();
+    else if (px * px + pz * pz < 22000 && py > -54 && py < -2 && sdAt(px, py, pz) > 0) { stop(); scare(1e9); SFX(700, 250, 0.07, 0.15); }
+    else if (SP[11] > 1.1 || SP[7] < 2.5) { stop(); scare(1e9); }
+    else scare(s2 - 0.3);
   } else if (slS === 3) {
     SP[11] += dt / 0.55; let u = SP[11]; if (u > 1) u = 1; const e = u * u * (3 - 2 * u);
     SP[12] = SP[18] + (hx - SP[18]) * e; SP[13] = SP[19] + (hy - SP[19]) * e; SP[14] = SP[20] + (hz - SP[20]) * e;
@@ -471,6 +478,50 @@ function sling(dt) {
   { const lx = tx - wx * 1.15 - gx, ly = ty - wy * 1.15 - gy, lz = tz - wz * 1.15 - gz, ll = sqrt(lx * lx + ly * ly + lz * lz) || 1; slot(4, gx, gy, gz, ll, lx / ll, ly / ll, lz / ll, 3); }
   Q.writeBuffer(ibSling, 0, SL);
 }
+// A spear that misses startles the lionfish it passes within 1.5 m of, as it goes by: each darts a few metres away from the spear's path,
+// along the clearest of four headings, then settles there. Up to 8 at a time: slot = fish, time, from, to, heading, turn
+const FL = new Float64Array(80).fill(-1);
+// lim: how far along its line the spear must be past a fish before it reacts
+function scare(lim) {
+  const t = F[TIME], dx = SP[3], dy = SP[4], dz = SP[5];
+  for (let j = 0; j < LIONS.length; j += 8) {
+    if (LIONS[j + 6] <= 0) continue;
+    const w = lionAt(j, t), x = LP[0], y = LP[1], z = LP[2];
+    let al = (x - SP[0]) * dx + (y - SP[1]) * dy + (z - SP[2]) * dz; if (al > lim) continue; al = al < 0.72 ? 0.72 : al > SP[6] ? SP[6] : al;
+    let ex = x - SP[0] - dx * al, ey = y - SP[1] - dy * al, ez = z - SP[2] - dz * al;
+    if (ex * ex + ey * ey + ez * ez > 2.25) continue;
+    let k = -1; for (let i = 0; i < 80; i += 10) { if (FL[i] === j) { k = -1; break; } if (FL[i] < 0 && k < 0) k = i; }
+    if (k < 0) continue; // already darting, or eight are
+    // away from the spear, mostly level
+    ey *= 0.4; let l = sqrt(ex * ex + ey * ey + ez * ez); if (l < 0.05) { ex = -dz; ey = 0; ez = dx; l = sqrt(ex * ex + ez * ez) || 1; } ex /= l; ey /= l; ez /= l;
+    let bd = 0, bx = ex, bz = ez;
+    for (let c = 0; c < 4; c++) {
+      const a = (c === 1 ? 0.9 : c === 2 ? -0.9 : c === 3 ? PI : 0) + rr(-0.3, 0.3), ca = cos(a), sa = sin(a), hx = ex * ca - ez * sa, hz = ex * sa + ez * ca;
+      let far = 0;
+      for (let s = 0.5; s <= 3.6; s += 0.5) { const px = x + hx * s, py = y + ey * s, pz = z + hz * s; if (px * px + pz * pz > 21000 || py > -3 || py < -53 || sdAt(px, py, pz) > -0.5) break; far = s; }
+      if (far > bd + 0.01) { bd = far; bx = hx; bz = hz; }
+    }
+    if (bd < 0.5) continue; // boxed in: it stays
+    const ph = LIONS[j + 7] * TAU, yaw = LIONS[j + 3] + (0.7 * sin(t * 0.07 + ph * 5) + 0.25 * sin(t * 0.19 + ph)) * w;
+    let turn = atan2(bz, bx) - yaw; turn -= TAU * round(turn / TAU);
+    FL[k] = j; FL[k + 1] = 0; FL[k + 2] = x; FL[k + 3] = y; FL[k + 4] = z; FL[k + 5] = x + bx * bd; FL[k + 6] = y + ey * bd; FL[k + 7] = z + bz * bd; FL[k + 8] = yaw; FL[k + 9] = turn;
+  }
+}
+// 1.2 s of dart (turning within the first quarter second), then 0.8 s to calm down at the new spot
+function flee(dt) {
+  for (let k = 0; k < 80; k += 10) {
+    const j = FL[k]; if (j < 0) continue;
+    if (LIONS[j + 6] <= 0) { FL[k] = -1; continue; } // speared on the way
+    const tm = FL[k + 1] += dt; let u = tm / 1.2; u = u > 1 ? 1 : u; const e = 1 - (1 - u) * (1 - u) * (1 - u);
+    let tu = tm / 0.25; tu = tu > 1 ? 1 : tu; tu = tu * tu * (3 - 2 * tu);
+    let w = (tm - 1.2) / 0.8; w = w < 0 ? 0 : w > 1 ? 1 : w; w = w * w * (3 - 2 * w);
+    LIONS[j] = FL[k + 2] + (FL[k + 5] - FL[k + 2]) * e; LIONS[j + 1] = FL[k + 3] + (FL[k + 6] - FL[k + 3]) * e; LIONS[j + 2] = FL[k + 4] + (FL[k + 7] - FL[k + 4]) * e;
+    LIONS[j + 3] = FL[k + 8] + FL[k + 9] * tu;
+    const by = LIONS[j + 5]; LIONS[j + 5] = by - floor(by) + round((1 - w) * 100);
+    Q.writeBuffer(ibLion, j * 4, LIONS, j, 8);
+    if (tm >= 2) FL[k] = -1;
+  }
+}
 // The clue (C): a small glowing arrow just under the middle of the view, pointing at the nearest lionfish still free
 let clue = false, clueOn = false;
 function hint() {
@@ -480,8 +531,7 @@ function hint() {
   let best = 1e18, bx = 0, by = 0, bz = 0;
   for (let j = 0; j < LIONS.length; j += 8) {
     if (LIONS[j + 6] <= 0) continue;
-    const ph = LIONS[j + 7] * TAU, r = LIONS[j + 5];
-    const qx = LIONS[j] + r * sin(t * 0.11 + ph) - px, qy = LIONS[j + 1] + 0.12 * sin(t * 0.23 + ph * 3) - py, qz = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2) - pz, d = qx * qx + qy * qy + qz * qz;
+    lionAt(j, t); const qx = LP[0] - px, qy = LP[1] - py, qz = LP[2] - pz, d = qx * qx + qy * qy + qz * qz;
     if (d < best) { best = d; bx = qx; by = qy; bz = qz; }
   }
   if (best > 1e17) return; // none left
@@ -681,7 +731,7 @@ function frame(now) {
     F[YAW] = yaw; F[PIT] = pitch; F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
     collide();
   }
-  sling(dt); hint();
+  sling(dt); flee(dt); hint();
   render();
   if (hud) {
     hN++; if (dtr > hMax) hMax = dtr; if (dtr < hMin) hMin = dtr; if (dtr > hPer * 1.5) { hLate++; hTot++; }

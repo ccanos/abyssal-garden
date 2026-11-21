@@ -21,7 +21,7 @@ Nothing to install, and it works offline. It needs a browser with **WebGPU**. If
 - **Light rays** streaming down from a wavy surface, with shimmering caustics on the sea floor
 - **A sunken wooden ship**, a **giant stone whale tail**, rock arches, canyons and floating boulders
 - **Manta rays**, schools of fish, lionfish hovering over the coral, rising bubbles and drifting particles
-- **A lionfish hunt**, if you want one: press **G** to take out a Hawaiian sling, hold the mouse button to draw the spear back and let go to shoot. There are 100 lionfish and they do not come back; **C** shows an arrow pointing at the nearest one
+- **A lionfish hunt**, if you want one: press **G** to take out a Hawaiian sling, hold the mouse button to draw the spear back and let go to shoot. There are 100 lionfish and they do not come back, and a near miss sends them darting away; **C** shows an arrow pointing at the nearest one
 - **A purple grotto** with glowing magenta ground cover, coral and barrel sponges
 - **A soundscape** made up as you listen: a deep rumble, distant whale calls, soft chimes and bubbles
 

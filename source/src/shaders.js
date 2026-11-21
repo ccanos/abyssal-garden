@@ -584,14 +584,16 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let t = g.cam.w; let s = i.b.x; let ph = i.b.w * TAU;
   // a negative size: speared, it stays where the program puts it; size 0: caught, nothing is drawn
   let on = i.b.z < 0.;
-  let P = i.a.xyz + select(vec3f(i.b.y * sin(t * .11 + ph), .12 * sin(t * .23 + ph * 3.), i.b.y * .7 * sin(t * .083 + ph * 2.)), vec3f(0.), on);
-  let yaw = i.a.w + select(.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph), 0., on);
-  let pit = select(.12 * sin(t * .13 + ph * 7.) - .18, 0., on);
+  // b.y = drift radius (under 1) + 100 x how startled it is: a startled fish is moved by the program and holds its heading
+  let calm = 1. - floor(i.b.y) * .01; let dr = fract(i.b.y) * calm;
+  let P = i.a.xyz + select(vec3f(dr * sin(t * .11 + ph), .12 * calm * sin(t * .23 + ph * 3.), dr * .7 * sin(t * .083 + ph * 2.)), vec3f(0.), on);
+  let yaw = i.a.w + select((.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph)) * calm, 0., on);
+  let pit = select((.12 * sin(t * .13 + ph * 7.) - .18) * calm, 0., on);
   let T = vec3f(cos(yaw) * cos(pit), sin(pit), sin(yaw) * cos(pit));
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   var l = i.p; let f = i.n.w; let af = max(abs(f) - .06, 0.) / .94; let r = i.n.x * 15.875;
   // a slow wave down the body, then the fins: the median ones sway sideways, the paired ones wave up and down, ray after ray
-  l.z += sin(t * 1.7 + s * 50. + l.x * 4.) * .05 * max(.3 - l.x, 0.);
+  l.z += (sin(t * 1.7 + s * 50. + l.x * 4.) * .05 + sin(t * 15. + l.x * 5.) * .13 * (1. - calm)) * max(.3 - l.x, 0.); // startled: a fast tail beat
   let w = sin(t * 1.2 + s * 31. + r * .5 - af * 2.) * af * af;
   l += vec3f(0., select(w * .09, 0., f > 0.), select(0., w * .08, f > 0.));
   // too small to matter past 75 m: shrunk away by 100 m

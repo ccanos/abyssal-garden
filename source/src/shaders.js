@@ -576,6 +576,71 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   c += alb * sky * ca * .45 * (1. - top) + sky * pow(1. - ndv, 3.) * .35;
   return fin(fog(c, i.wp, z));
 }
+// lionfish: a = home + heading, b = seed, drift radius, size, phase. It hovers nose-down around its home and turns slowly.
+// On its fins the normal carries the ray number and the kind of fin (see meshLionfish)
+struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) fa: f32, @location(6) fd: vec2f };
+@vertex fn vsLion(i: VI) -> VL {
+  var o: VL;
+  let t = g.cam.w; let s = i.b.x; let ph = i.b.w * TAU;
+  let P = i.a.xyz + vec3f(i.b.y * sin(t * .11 + ph), .12 * sin(t * .23 + ph * 3.), i.b.y * .7 * sin(t * .083 + ph * 2.));
+  let yaw = i.a.w + .7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph);
+  let pit = .12 * sin(t * .13 + ph * 7.) - .18;
+  let T = vec3f(cos(yaw) * cos(pit), sin(pit), sin(yaw) * cos(pit));
+  let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  var l = i.p; let f = i.n.w; let af = max(abs(f) - .06, 0.) / .94; let r = i.n.x * 15.875;
+  // a slow wave down the body, then the fins: the median ones sway sideways, the paired ones wave up and down, ray after ray
+  l.z += sin(t * 1.7 + s * 50. + l.x * 4.) * .05 * max(.3 - l.x, 0.);
+  let w = sin(t * 1.2 + s * 31. + r * .5 - af * 2.) * af * af;
+  l += vec3f(0., select(w * .09, 0., f > 0.), select(0., w * .08, f > 0.));
+  // too small to matter past 75 m: shrunk away by 100 m
+  let wp = P + (T * l.x + Up * l.y + S * l.z) * i.b.z * ss(100., 75., distance(P, g.cam.xyz));
+  o.cp = g.vp * vec4f(wp, 1.); o.wp = wp; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s; o.fa = f; o.fd = vec2f(r, i.n.y * 6.35);
+  o.lt = shadow1(P);
+  return o;
+}
+@fragment fn fsLion(i: VL) -> @location(0) vec4f {
+  let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp); let p = i.op;
+  let tx = textureSample(tD, sR, p.xy * 2.5 + i.sd);
+  let ca = caus(i.wp, length(i.wp - g.cam.xyz));
+  let gn = normalize(cross(dpdx(i.wp), dpdy(i.wp)));
+  let af = abs(i.fa); let fin_ = af > .03; let fk = f32(fin_); let at = max(af - .06, 0.) / .94;
+  let id = round(i.fd.y); let r = i.fd.x;
+  let dr = abs(fract(r + .5) - .5); // distance to the nearest ray, in ray spacings
+  // skin with a little grain; the fins are single sheets seen from both sides
+  var n = select(normalize(i.n + (tx.rgb - .5) * .3), gn, fin_); n *= sign(dot(n, V) + 1e-4);
+  let z = zone(i.wp); let vv = vol(i.wp);
+  // the water takes the red out of the light: the colours are pushed towards it to still read as red and cream down here
+  let cream = vec3f(1.5, .82, .6);
+  let dark = mix(mix(vec3f(1.15, .16, .1), vec3f(1., .22, .1), hs(i.sd + .3)), vec3f(.8, .14, .62), z);
+  // body: a broad and a narrow dark band in turn, bent and a little ragged; on the head they fan out from the eye
+  let ub = fract(mix(p.x * 9. + .3 * sin(p.y * 14. + i.sd * 9.) + (tx.b - .5) * .6, atan2(p.y - .075, p.x - .385) * 2.6 + 1., ss(.3, .38, p.x)) + i.sd * 3.);
+  var alb = mix(cream, dark, max(ss(.06, .1, ub) * ss(.56, .52, ub), ss(.66, .69, ub) * ss(.93, .9, ub)));
+  alb = mix(alb, cream, ss(-.06, -.14, p.y) * .6) * (.8 + .4 * tx.b);
+  alb *= 1. - .75 * ss(.009, .004, abs(p.y + .03 + (.5 - p.x) * .5)) * step(.44, p.x); // mouth: low on the snout, turned down at the corners
+  let ed = length(p.xy - vec2f(.385, .075)); let eye = step(.02, abs(p.z)) * (1. - fk);
+  alb = mix(mix(alb, vec3f(.9, .42, .1), ss(.032, .028, ed) * eye), vec3f(.02), ss(.02, .016, ed) * eye);
+  // fins: banded rays; the skin between them is paler, spotted or banded by the kind of fin, and scalloped at its edge
+  var thin = 0.; var cut = false;
+  if (fin_) {
+    let bd = fract(at * select(6., 9., id == 3.) + i.sd * 3.); let band = ss(0., .08, bd) * ss(.5, .42, bd);
+    let onRay = ss(.3, .18, length(vec2f(dr * 1.8, fract(at * 7.) - .5)));
+    let between = ss(.3, .18, length(vec2f((.5 - dr) * 1.8, fract(at * 8.) - .5)));
+    let pale = cream * .85;
+    var ray = ss(.17, .07, dr); var web = mix(cream, dark, band);
+    if (id == 1.) { ray = ss(.16, .06, fract(r)); web *= .85; }
+    else if (id == 2.) { ray = 0.; web = mix(pale, dark * .7, onRay); cut = at > 1. - .5 * dr * dr; }
+    else if (id == 3.) { web = mix(mix(pale, dark, band * .55), dark * .55, between * .7); cut = dr > .02 && at > .62 - .9 * dr * dr; }
+    else if (id == 4.) { web = mix(dark * .75, cream, between); cut = dr > .02 && at > .85 - .9 * dr * dr; }
+    alb = mix(web, mix(cream, dark, band), ray);
+    thin = 1. - .5 * ray;
+  }
+  let E = sunE(i.wp.y, z) * i.lt * (.4 + ca * .8); let nl = dot(n, L);
+  // the fins let the sun through from behind
+  var c = alb * (E * (.25 + .75 * sat(nl) + thin * .7 * sat(-nl)) + amb(i.wp, n, vv.g, z) * 1.3);
+  c += (E * pow(sat(dot(n, normalize(V + L))), 24.) * (.6 + 3. * ss(.02, .016, ed) * eye) + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .2 * vv.g) * (1. - fk);
+  if (cut) { discard; }
+  return fin(fog(c, i.wp, z));
+}
 `;
 
 // ---------------------------------------------------------------- water surface seen from below

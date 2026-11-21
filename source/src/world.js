@@ -258,7 +258,8 @@ function makeWorld(D, T, flyPts, POSES) {
 
   // dense sponge / coral gardens: x, z, radius, count
   rseed(7);
-  for (const g of [[-68, -6, 9, 260], [-66, 6, 7, 160], [16, 72, 7, 200], [-6, 74, 6, 120], [-13, -2, 6, 80], [8, -88, 8, 160], [44, 12, 7, 120], [-62, 22, 6, 140], [-47, 40, 6, 140], [-30, 47, 6, 120], [-12, 48, 5, 100], [14, 28, 6, 140], [28, 45, 6, 120], [-36, -76, 6, 130], [-49, -58, 6, 130], [-58, -38, 6, 120]]) {
+  const GARDENS = [[-68, -6, 9, 260], [-66, 6, 7, 160], [16, 72, 7, 200], [-6, 74, 6, 120], [-13, -2, 6, 80], [8, -88, 8, 160], [44, 12, 7, 120], [-62, 22, 6, 140], [-47, 40, 6, 140], [-30, 47, 6, 120], [-12, 48, 5, 100], [14, 28, 6, 140], [28, 45, 6, 120], [-36, -76, 6, 130], [-49, -58, 6, 130], [-58, -38, 6, 120]];
+  for (const g of GARDENS) {
     let made = 0;
     for (let i = 0; i < 400000 && made < g[3]; i++) {
       const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
@@ -376,6 +377,25 @@ function makeWorld(D, T, flyPts, POSES) {
   const snow = new Float32Array(9000 * 4);
   for (let i = 0; i < snow.length; i++) snow[i] = rnd();
 
+  // --- lionfish: loners hovering low over the sponge and coral gardens, the wreck and the fluke.
+  // x, y, z, heading, seed, drift radius, size, phase. Their own seed, after everything else: the rest of the world is unchanged.
+  const lions = [];
+  rseed(15);
+  for (const g of [...GARDENS, [52, 8, 11], [-5, -4, 6], [...rel(3, 9.5, 2), 6], [...rel(0, 9, 0), 6]]) {
+    for (let i = 0, made = 0; i < 4000 && made < 8; i++) {
+      const a = rnd() * TAU, r = sqrt(rnd()) * g[2], x = g[0] + cos(a) * r, z = g[1] + sin(a) * r, f = floorsAt(x, z);
+      if (!f.length) continue;
+      const k = (rnd() * f.length / 2 | 0) * 2, y = f[k] + rr(0.7, 2.6), d = Dw(x, y, z);
+      // in open water with rock close by, clear of the camera path and of each other
+      if (y > -10 || f[k + 1] < 3.5 || d > -0.65 || d < -3.2 || nearFly(x, y, z, 1.5) || nearPose(x, z, 2)) continue;
+      let free = true;
+      for (let j = 0; j < lions.length; j += 8) if (hypot(x - lions[j], y - lions[j + 1], z - lions[j + 2]) < 1.6) free = false;
+      if (!free) continue;
+      made++;
+      lions.push(x, y, z, rnd() * TAU, rnd(), rr(0.1, 0.3), rr(0.42, 0.7), rnd());
+    }
+  }
+
   const sol = { data: [], ranges: [] }; let si = 0;
   for (let m = 0; m < 12; m++) { const a = solids[m] || []; sol.ranges.push([si, a.length / 12]); si += a.length / 12; for (let i = 0; i < a.length; i++) sol.data.push(a[i]); }
   const packC = (L) => {
@@ -387,7 +407,7 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let c = 0; c < nCells; c++) { const a = L[c]; for (let i = 0; i < a.length; i += 12) { for (let j = 0; j < 12; j++) data[k++] = a[i + j]; lo[c] = min(lo[c], a[i + 1] - 3); hi[c] = max(hi[c], a[i + 1] + 3); } }
     return { data, n, start, lo, hi };
   };
-  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
+  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, fish: new Float32Array(fish), mantas: new Float32Array(mantas), lions: new Float32Array(lions), snow };
 }
 const fract = (x) => x - floor(x);
 
@@ -554,4 +574,73 @@ function meshFish() {
   const a = m.v(-0.33, 0, 0), b = m.v(-0.56, 0.2, 0), c = m.v(-0.47, 0, 0), d = m.v(-0.56, -0.2, 0);
   m.tri(a, b, c); m.tri(a, c, d);
   return m;
+}
+// lionfish: nose +x like the fish, length 1. Returns the built mesh. aux is 0 on the body; on a fin it runs from 0.06 at
+// the base to 1 at the tip of a ray, positive on the median fins (they sway sideways) and negative on the paired ones
+// (they wave up and down). Fins are flat sheets and get their normal in the shader, so their normal bytes carry the
+// pattern coordinates instead: x = ray number / 15.875 (whole numbers lie on a ray), y = kind of fin / 6.35
+// (1 dorsal spine with its flag, 2 soft dorsal, anal and tail, 3 pectoral, 4 pelvic, 5 tentacle)
+function meshLionfish() {
+  const m = new Mesh(), fin = [], NS = 14, rings = [];
+  const X = [0.5, 0.485, 0.45, 0.4, 0.34, 0.27, 0.18, 0.08, -0.02, -0.12, -0.21, -0.29, -0.345, -0.38];
+  const TOP = [0.03, 0.05, 0.076, 0.106, 0.14, 0.172, 0.185, 0.18, 0.165, 0.14, 0.105, 0.07, 0.05, 0.045];
+  const BOT = [-0.07, -0.086, -0.1, -0.116, -0.132, -0.146, -0.15, -0.145, -0.13, -0.105, -0.075, -0.05, -0.04, -0.04];
+  const WD = [0.03, 0.044, 0.057, 0.07, 0.08, 0.085, 0.085, 0.078, 0.068, 0.055, 0.04, 0.026, 0.016, 0.012];
+  // body: a blunt boxy head with a sloping forehead and the lower jaw pushed forward, deep and narrow behind it,
+  // the back narrower than the belly
+  for (let i = 0; i < 14; i++) { const r = []; for (let k = 0; k < NS; k++) { const a = k / NS * TAU, sa = sin(a), ca = cos(a), hd = sstep(0.2, 0.45, X[i]); r.push(m.v(X[i] + 0.016 * hd * max(-sa, 0) * max(1 - i / 3, 0), (TOP[i] + BOT[i]) / 2 + (TOP[i] - BOT[i]) / 2 * Math.sign(sa) * pow(abs(sa), mix(1, 0.6, hd)), WD[i] * Math.sign(ca) * pow(abs(ca), mix(0.8, 0.5, hd)) * (1 - 0.3 * max(sa, 0)), 0)); } rings.push(r); }
+  for (let i = 0; i < 13; i++) for (let k = 0; k < NS; k++) { const k2 = (k + 1) % NS; m.quad(rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2]); }
+  const nose = m.v(0.506, -0.02, 0, 0); for (let k = 0; k < NS; k++) m.tri(nose, rings[0][k], rings[0][(k + 1) % NS]);
+  const at = (A, x) => { let i = 0; while (i < 12 && X[i + 1] > x) i++; return mix(A[i], A[i + 1], clamp((X[i] - x) / (X[i] - X[i + 1]), 0, 1)); }; // the outline at x
+  const add = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+  const nrm = (v) => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const fv = (p, sg, t, r, kind) => { const k = m.v(p[0], p[1], p[2], sg * (0.06 + 0.94 * t)); fin[k] = [r, kind]; return k; };
+  // one free ray: a blade from p along d that tapers to a point, w wide at its base; bend curves it
+  const ray = (p, d, len, wv, w, sg, t0, t1, r, kind, bend = [0, 0, 0]) => {
+    let pl, pr;
+    for (let k = 0; k < 4; k++) {
+      const t = k / 3, c = add(add(p, d, len * t), bend, t * t * len), ww = w * (1 - 0.9 * t), tt = mix(t0, t1, t);
+      const a = fv(add(c, wv, -ww), sg, tt, r, kind), b = fv(add(c, wv, ww), sg, tt, r, kind);
+      if (k) m.quad(pl, a, b, pr);
+      pl = a; pr = b;
+    }
+  };
+  // a fin of n rays, of(u) = [base, direction, length] across it: webbed up to `web` of the length, free rays beyond
+  const fan = (n, of, web, sg, kind, bend, w) => {
+    let prev;
+    for (let j = 0; j < n; j++) {
+      const u = j / (n - 1), [p, d, len] = of(u), on = (t) => add(add(p, d, len * t), bend, t * t * len);
+      const cur = [0, 1 / 3, 2 / 3, 1].map((t) => fv(on(web * t), sg, web * t, j, kind));
+      if (prev) for (let k = 0; k < 3; k++) m.quad(prev[k], prev[k + 1], cur[k + 1], cur[k]);
+      prev = cur;
+      if (web < 1) { const q = of(u + 0.04)[1], e = of(u - 0.04)[1], tw = web * 0.94; ray(on(tw), nrm(add(d, bend, 2 * tw)), len * (1 - tw), nrm([q[0] - e[0], q[1] - e[1], q[2] - e[2]]), w, sg, tw, 1, j, kind, [bend[0] * (1 - tw), bend[1] * (1 - tw), bend[2] * (1 - tw)]); }
+    }
+  };
+  // dorsal spines: tall, leaning back more and more, each trailing its own flag of skin
+  for (let j = 0; j < 13; j++) {
+    const u = j / 12, x = mix(0.3, -0.08, u), lean = mix(0.12, 0.7, u), d = nrm([-sin(lean), cos(lean), (j % 2 ? 1 : -1) * 0.1]), back = nrm([-d[1], d[0], 0]);
+    const len = (0.26 + 0.18 * sin(PI * min(u * 1.3, 1))) * (1 - 0.25 * u);
+    let pa, pb;
+    for (let k = 0; k < 5; k++) {
+      const t = k / 4, c = add(add([x, at(TOP, x) * 0.85, 0], d, len * t), [-0.1, 0, 0], t * t * len), wf = 0.05 * pow(sin(PI * min(t * 1.1 + 0.08, 1)), 0.7) * (1 - 0.4 * t) + 0.003;
+      const a = fv(add(c, back, -0.006), 1, t, j, 1), b = fv(add(c, back, wf), 1, t, j + 0.6, 1);
+      if (k) m.quad(pa, a, b, pb);
+      pa = a; pb = b;
+    }
+  }
+  // soft dorsal, anal and tail fin: rounded, fully webbed
+  fan(10, (u) => { const x = mix(-0.1, -0.31, u), a = mix(0.25, 1.25, u); return [[x, at(TOP, x) * 0.8, 0], [-sin(a), cos(a), 0], 0.17 + 0.1 * sin(PI * pow(u, 0.8))]; }, 1, 1, 2, [-0.06, 0, 0]);
+  fan(8, (u) => { const x = mix(-0.13, -0.31, u), a = mix(0.3, 1.2, u); return [[x, at(BOT, x) * 0.8, 0], [-sin(a), -cos(a), 0], 0.13 + 0.09 * sin(PI * pow(u, 0.8))]; }, 1, 1, 2, [-0.05, 0, 0]);
+  fan(11, (u) => { const a = mix(-0.75, 0.75, u); return [[-0.355, a * 0.045, 0], [-cos(a), sin(a), 0], 0.3 - 0.06 * a * a]; }, 1, 1, 2, [0, 0, 0]);
+  for (const s of [-1, 1]) {
+    // pectoral fin: a wing of long rays swept back, webbed for two thirds of their length; pelvic fin below it
+    const e1 = nrm([-0.7, 0, s * 0.7]), e2 = nrm([-0.15, 1, s * 0.25]);
+    fan(14, (u) => { const a = mix(0.95, -1.3, u); return [[0.2, mix(0.05, -0.08, u), s * 0.074], nrm(add(add([0, 0, 0], e1, cos(a)), e2, sin(a))), 0.34 + 0.3 * sin(PI * (0.12 + 0.7 * u))]; }, 0.62, -1, 3, [-0.1, 0, -s * 0.06], 0.011);
+    fan(6, (u) => { const x = mix(0.13, 0.07, u); return [[x, at(BOT, x) * 0.9, s * 0.03], nrm([mix(-0.25, -1, u), mix(-1, -0.35, u), s * 0.25]), mix(0.2, 0.3, u)]; }, 0.85, -1, 4, [-0.05, 0, 0], 0.011);
+    // the tentacle over each eye
+    ray([0.375, at(TOP, 0.375) * 0.85, s * 0.03], nrm([0.1, 1, s * 0.35]), 0.12, [1, 0, 0], 0.012, 1, 0, 0.3, 0, 5);
+  }
+  const b = m.build(), s8 = new Int8Array(b.vb);
+  for (let k = 0; k < b.nv; k++) if (fin[k]) { s8[k * 16 + 12] = round(fin[k][0] * 8); s8[k * 16 + 13] = fin[k][1] * 20; s8[k * 16 + 14] = 0; }
+  return b;
 }

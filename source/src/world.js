@@ -306,7 +306,8 @@ function makeWorld(D, T, flyPts, POSES) {
   // --- set pieces
   const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[f.length - 2] : -45; };
   solid(10, -5, gy(-5, -4) - 0.6, -4, 1, qMul(qAxis(0, 1, 0, 1.2), qMul(qAxis(0, 0, 1, 0.16), qAxis(1, 0, 0, -0.3))), 2, 0.3, 1, 0);          // whale fluke
-  solid(11, 59.5, -23, 6, 1, qMul(qAxis(0, 1, 0, -PI / 2), qMul(qAxis(0, 0, 1, -0.1), qAxis(1, 0, 0, 0.32))), 3, 0.5, 1, 0); // ship hull
+  const SHIP = [59.5, -23, 6], shipQ = qMul(qAxis(0, 1, 0, -PI / 2), qMul(qAxis(0, 0, 1, -0.1), qAxis(1, 0, 0, 0.32)));
+  solid(11, ...SHIP, 1, shipQ, 3, 0.5, 1, 0); // ship hull
   // barrel sponges in front of viewpoint 4, small sponges around the fluke base
   rseed(12);
   for (const b of [[7, 3.2, 1.3, 4], [8.4, 4.6, 1.0, 6], [9.6, 2.6, 1.5, 4], [11, 5, 1.1, 5], [8, -3.6, 1.2, 4], [12.5, 2, 1.2, 6], [9, 3.9, 0.8, 4]]) { const p = rel(3, b[0], b[1]), c = POSES[3]; let ux = (c[0] - p[0]) * 0.07, uz = (c[2] - p[1]) * 0.07; const l = hypot(ux, 1, uz); solid(b[3], p[0], gy(p[0], p[1]) - 0.1, p[1], b[2], qFromY(ux / l, 1 / l, uz / l), 4, rnd(), 1, 0); }
@@ -377,24 +378,39 @@ function makeWorld(D, T, flyPts, POSES) {
   const snow = new Float32Array(9000 * 4);
   for (let i = 0; i < snow.length; i++) snow[i] = rnd();
 
-  // --- lionfish: loners hovering low over the sponge and coral gardens, the wreck and the fluke.
-  // x, y, z, heading, seed, drift radius, size, phase. Their own seed, after everything else: the rest of the world is unchanged.
+  // --- lionfish: 100 of them, always in the same places, where a diver would look: in and around the wreck, in the
+  // tunnels and under the arches, on the sea floor in front of each viewpoint, at the fluke and in the deep gardens.
+  // None up on the rocks. x, y, z, heading, seed, drift radius, size, phase.
+  // Their own seed, after everything else: the rest of the world is unchanged.
   const lions = [];
   rseed(15);
-  for (const g of [...GARDENS, [52, 8, 11], [-5, -4, 6], [...rel(3, 9.5, 2), 6], [...rel(0, 9, 0), 6]]) {
-    for (let i = 0, made = 0; i < 4000 && made < 8; i++) {
-      const a = rnd() * TAU, r = sqrt(rnd()) * g[2], x = g[0] + cos(a) * r, z = g[1] + sin(a) * r, f = floorsAt(x, z);
-      if (!f.length) continue;
-      const k = (rnd() * f.length / 2 | 0) * 2, y = f[k] + rr(0.7, 2.6), d = Dw(x, y, z);
-      // in open water with rock close by, clear of the camera path and of each other
-      if (y > -10 || f[k + 1] < 3.5 || d > -0.65 || d < -3.2 || nearFly(x, y, z, 1.5) || nearPose(x, z, 2)) continue;
-      let free = true;
-      for (let j = 0; j < lions.length; j += 8) if (hypot(x - lions[j], y - lions[j + 1], z - lions[j + 2]) < 1.6) free = false;
-      if (!free) continue;
-      made++;
-      lions.push(x, y, z, rnd() * TAU, rnd(), rr(0.1, 0.3), rr(0.42, 0.7), rnd());
-    }
+  // takes the spot if it is in open water, off the camera path and not on top of another lionfish
+  const lion = (x, y, z, clear = 0.55) => {
+    if (y > -12 || hypot(x, z) > 165 || Dw(x, y, z) > -clear || nearFly(x, y, z, 1.2) || nearPose(x, z, 1.5)) return false;
+    for (let j = 0; j < lions.length; j += 8) if (hypot(x - lions[j], y - lions[j + 1], z - lions[j + 2]) < 1.3) return false;
+    lions.push(x, y, z, rnd() * TAU, rnd(), rr(0.1, 0.3), rr(0.42, 0.7), rnd());
+    return true;
+  };
+  // n lionfish from a sampler of candidate spots
+  const lionsAt = (n, at) => { for (let i = 0, made = 0; i < 6000 && made < n; i++) { const p = at(); if (p && lion(p[0], p[1], p[2], p[3])) made++; } };
+  // low over the deepest floor within r of (x, z), and only where that floor is deep
+  const onFloor = (x0, z0, r) => () => { const a = rnd() * TAU, d = sqrt(rnd()) * r, x = x0 + cos(a) * d, z = z0 + sin(a) * d, y = gy(x, z); return y < -30 ? [x, y + rr(0.6, 1.8), z] : null; };
+  // the wreck, in the hull's own frame (x along the keel, y up, z across): inside the hold, then close around the hull and over the deck
+  const shipAt = (x, y, z) => { const q = shipQ, cx = q[1] * z - q[2] * y + q[3] * x, cy = q[2] * x - q[0] * z + q[3] * y, cz = q[0] * y - q[1] * x + q[3] * z; return [SHIP[0] + x + 2 * (q[1] * cz - q[2] * cy), SHIP[1] + y + 2 * (q[2] * cx - q[0] * cz), SHIP[2] + z + 2 * (q[0] * cy - q[1] * cx), 0.3]; };
+  lionsAt(10, () => shipAt(rr(-11, 11), rr(-5.3, -1.2), rr(-2.2, 2.2)));
+  lionsAt(9, () => { const x = rr(-16, 16), b = 5.6 * sqrt(max(1 - pow(abs(x / 17), 2.6), 0)); return rnd() < 0.3 ? shipAt(x, rr(1.5, 3.5) + 3 * pow(abs(x / 17), 2.2), rr(-2.5, 2.5)) : shipAt(x, rr(-6, 0), (rnd() < 0.5 ? -1 : 1) * (b + rr(0.9, 2.4))); });
+  // the tunnels: along the axis, off centre
+  for (const h of HOLES) lionsAt(h[3] > 3 ? 8 : 5, () => { const u = rr(0.05, 0.95), a = rnd() * TAU, r = rr(0.2, 0.6) * h[3]; return [mix(h[0], h[4], u) + cos(a) * r * 0.7, mix(h[1], h[5], u) + sin(a) * r * 0.6, mix(h[2], h[6], u) + cos(a + 1) * r * 0.7, 0.45]; });
+  // the two deep arches: close to the stone, in the opening and around the legs
+  for (const h of ARCHES) if (h[1] < -30) lionsAt(h[4] > 12 ? 8 : 6, () => { const x = h[0] + rr(-1, 1) * (h[4] + 1.5), y = h[1] + rr(-1, 1) * (h[4] + 1.5) * h[6], z = h[2] + rr(-1, 1) * (h[4] + 1.5), d = Dw(x, y, z); return d > -2 && y > gy(x, z) + 0.5 ? [x, y, z] : null; });
+  // in front of every viewpoint, around the fluke, then the deep gardens until there are 100
+  for (const p of POSES) { // in plain view: 5 to 13 m along the line of sight, a little to either side and mostly below it
+    const ey = gy(p[0], p[2]) + p[1]; let fx = p[3] - p[0], fy = p[4] - ey, fz = p[5] - p[2]; const l = hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l; const hl = hypot(fx, fz);
+    lionsAt(5, () => { const d = rr(5, 13), sd = rr(-0.4, 0.4) * d, x = p[0] + fx * d - fz / hl * sd, z = p[2] + fz * d + fx / hl * sd, y = max(ey + fy * d + rr(-0.28, 0.08) * d, gy(x, z) + 0.6); return y < -24 ? [x, y, z] : null; });
   }
+  lionsAt(5, onFloor(-5, -4, 6));
+  for (let k = 0; k < 4 && lions.length < 800; k++) for (const g of GARDENS) if (lions.length < 800) lionsAt(1, onFloor(g[0], g[1], g[2]));
+  lions.length = min(lions.length, 800);
 
   const sol = { data: [], ranges: [] }; let si = 0;
   for (let m = 0; m < 12; m++) { const a = solids[m] || []; sol.ranges.push([si, a.length / 12]); si += a.length / 12; for (let i = 0; i < a.length; i++) sol.data.push(a[i]); }
@@ -643,4 +659,27 @@ function meshLionfish() {
   const b = m.build(), s8 = new Int8Array(b.vb);
   for (let k = 0; k < b.nv; k++) if (fin[k]) { s8[k * 16 + 12] = round(fin[k][0] * 8); s8[k * 16 + 13] = fin[k][1] * 20; s8[k * 16 + 14] = 0; }
   return b;
+}
+// Hawaiian sling, four meshes along +x (the last is the small arrow of the clue): the spear (tip at the origin, three prongs), the grip it slides through,
+// with the diver's glove and forearm around it, and one unit length of rubber band, which the shader stretches
+// (also used for the line the spear comes back on)
+function meshSling() {
+  const spear = new Mesh(), grip = new Mesh(), band = new Mesh(), one = () => 1;
+  spear.tube([[-1.17, 0, 0], [-1.15, 0, 0]], 0.01, 6, true, one);
+  spear.tube([[-1.15, 0, 0], [-0.1, 0, 0]], 0.0075, 6, false, one);
+  spear.tube([[-0.14, 0, 0], [-0.085, 0, 0]], 0.013, 6, true, one);
+  for (let k = 0; k < 3; k++) { const c = cos(k * TAU / 3), s = sin(k * TAU / 3); spear.tube([[-0.1, 0, 0], [-0.06, 0.022 * c, 0.022 * s], [0, 0.03 * c, 0.03 * s]], (j) => 0.0055 - j * 0.0015, 4, true, one); }
+  grip.tube([[-0.13, 0, 0], [-0.115, 0, 0], [-0.1, 0, 0], [0.1, 0, 0], [0.115, 0, 0], [0.13, 0, 0]], (j) => [0.014, 0.036, 0.027, 0.027, 0.036, 0.014][j], 10, true, one);
+  // the glove closed around the grip from below (-z is the diver's right), and the forearm leaving the view
+  for (let j = 0, pr; j <= 6; j++) {
+    const a = j / 6 * PI, r = []; for (let k = 0; k < 10; k++) { const b = k / 10 * TAU; r.push(grip.v(-cos(a) * 0.075, -0.022 + sin(a) * cos(b) * 0.058, sin(a) * sin(b) * 0.05, 0)); }
+    if (pr) for (let k = 0; k < 10; k++) grip.quad(pr[k], r[k], r[(k + 1) % 10], pr[(k + 1) % 10]);
+    pr = r;
+  }
+  grip.tube([[-0.03, -0.05, -0.01], [-0.3, -0.24, -0.1], [-0.75, -0.6, -0.26]], (j) => 0.043 + j * 0.012, 10, false, () => 0);
+  band.tube([[0, 0, 0], [1, 0, 0]], 0.0055, 5, false, one);
+  const arrow = new Mesh();
+  arrow.tube([[-0.04, 0, 0], [0.012, 0, 0]], 0.006, 8, false, one);
+  arrow.tube([[0.012, 0, 0], [0.012, 0, 0.0001], [0.046, 0, 0]], (j) => [0.006, 0.017, 0.0004][j], 8, true, one);
+  return [spear.build(), grip.build(), band.build(), arrow.build()];
 }

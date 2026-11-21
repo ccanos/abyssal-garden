@@ -104,7 +104,7 @@ const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: 
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
 const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
 const pManta = scenePipe(mAnim, 'vsManta', 'fsManta', [vbSolid, ibAnim]);
-const pLion = scenePipe(mAnim, 'vsLion', 'fsLion', [vbSolid, ibAnim]);
+const pLion = scenePipe(mAnim, 'vsLion', 'fsLion', [vbSolid, ibAnim]), pSling = scenePipe(mAnim, 'vsSling', 'fsSling', [vbSolid, ibAnim]);
 const pSurf = scenePipe(mSurf, 'vs', 'fs', [], { strip: true }), pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
 const pBub = scenePipe(mSpr, 'vsBub', 'fsBub', [ibBub], { strip: true, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } });
 const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
@@ -274,14 +274,15 @@ D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 
 
 await say('Building set pieces…', 0.94, 1200);
 // mesh ids: 0-3 boulders, 4-6 sponges, 7-8 coral, 9 tube sponge, 10 whale fluke, 11 ship, 12 manta, 13 fish,
-// 14-20 rock chunks + pebbles, 21-22 coral LOD, 23-25 far LOD of the large rock chunks, 26 lionfish
+// 14-20 rock chunks + pebbles, 21-22 coral LOD, 23-25 far LOD of the large rock chunks, 26 lionfish,
+// 27-30 sling: spear, grip, rubber band, clue arrow
 const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22, 3),
   meshLathe([[0, 0, 0.5], [0.34, 0, 0.6], [0.5, 0.2, 0.85], [0.6, 0.6, 1], [0.55, 0.95, 1], [0.47, 1.08, 1], [0.38, 1.1, 0.9], [0.3, 1.0, 0.45], [0.26, 0.6, 0.15], [0, 0.35, 0.05]], 18, 0.3, 9),
   meshLathe([[0, 0, 0.5], [0.2, 0, 0.6], [0.26, 0.5, 0.85], [0.4, 1.25, 1], [0.4, 1.42, 1], [0.33, 1.48, 0.9], [0.26, 1.38, 0.4], [0.18, 0.8, 0.12], [0, 0.5, 0.05]], 16, 0.35, 8),
   meshLathe([[0, 0, 0.5], [0.5, 0, 0.7], [0.72, 0.18, 1], [0.74, 0.38, 1], [0.62, 0.5, 0.9], [0.48, 0.42, 0.45], [0.4, 0.2, 0.15], [0, 0.14, 0.06]], 18, 0.25, 10),
   meshCoral(0), meshCoral(1), meshTubes()].map((m) => m.build());
 meshes.push(meshFluke(), meshShip().build(), meshManta().build(), meshFish().build(),
-  meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build(), meshLionfish());
+  meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build(), meshLionfish(), ...meshSling());
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -389,6 +390,105 @@ if (hasTS) {
   tsBegin = { querySet: qs, beginningOfPassWriteIndex: 0 }; tsEnd = { querySet: qs, endOfPassWriteIndex: 1 };
 }
 
+// ---------------------------------------------------------------- lionfish hunt (G): a Hawaiian sling
+// Hold the mouse button to draw the spear back against the bands, let go to shoot. The spear flies along the view
+// axis (its picture starts at the hand and joins that line within a couple of metres), stops in rock or when it is
+// spent, and comes back on its line, with the lionfish it hit. Speared fish stay caught: there are only so many.
+const SL = new Float32Array(48), ibSling = buf(SL, BU.VERTEX), SPEAR = meshes[27], GRIP = meshes[28], BAND = meshes[29], ARROW = meshes[30], LIONS = Wd.lions;
+// spear state: 0-2 origin, 3-5 direction, 6 distance along it, 7 speed, 8-10 offset of its picture at the start,
+// 11 time, 12-14 tip as drawn, 15-17 direction as drawn, 18-20 where it stopped
+const SP = new Float64Array(21);
+let hunt = false, slS = 0, pull = 0, rise = 0, held = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back
+const slot = (k, x, y, z, len, dx, dy, dz, kind) => { const o = k * 8; SL[o] = x; SL[o + 1] = y; SL[o + 2] = z; SL[o + 3] = len; SL[o + 4] = dx; SL[o + 5] = dy; SL[o + 6] = dz; SL[o + 7] = kind; };
+const tally = () => { $('n').textContent = nGot < nLion ? `Lionfish ${nGot} / ${nLion}` : `All ${nLion} lionfish caught`; };
+const stop = () => { slS = 3; SP[11] = 0; SP[18] = SP[12]; SP[19] = SP[13]; SP[20] = SP[14]; };
+function sling(dt) {
+  rise += ((hunt ? 1 : 0) - rise) * (1 - exp(-dt * 9));
+  if (rise < 0.01 && slS < 2) { slS = pull = 0; return; }
+  // camera basis, as render() is about to compute it
+  const cx = F[CX], cy = F[CY], cz = F[CZ], cp = cos(F[PIT]), fy = sin(F[PIT]), rx = cos(F[YAW]), rz = sin(F[YAW]), fx = cp * rz, fz = -cp * rx, ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  // the grip: bottom right of the view (below it while stowed), breathing a little, the spear pointing at the view axis 12 m out
+  const t = F[TIME], dn = 0.24 + (1 - rise) * 0.6 + sin(t * 1.3) * 0.004, rt = 0.3 + sin(t * 0.9) * 0.003;
+  const gx = cx + fx * 0.72 + rx * rt - ux * dn, gy = cy + fy * 0.72 - uy * dn, gz = cz + fz * 0.72 + rz * rt - uz * dn;
+  let ax = cx + fx * 12 - gx, ay = cy + fy * 12 - gy, az = cz + fz * 12 - gz; const al = sqrt(ax * ax + ay * ay + az * az); ax /= al; ay /= al; az /= al;
+  if (!slS && held && rise > 0.9) { slS = 1; pull = 0; }
+  if (slS === 1) {
+    pull += dt / 0.6; if (pull > 1) pull = 1;
+    if (!held) { // let go
+      const s0 = 0.6 - 0.3 * pull, o = 0.72 + s0;
+      SP[0] = cx; SP[1] = cy; SP[2] = cz; SP[3] = fx; SP[4] = fy; SP[5] = fz; SP[6] = o; SP[7] = 9 + 21 * pull; SP[11] = 0;
+      SP[8] = gx + ax * s0 - cx - fx * o; SP[9] = gy + ay * s0 - cy - fy * o; SP[10] = gz + az * s0 - cz - fz * o;
+      slS = 2; pull = 0; SFX(240, 60, 0.25, 0.3);
+    }
+  }
+  // tip of the spear at rest: drawn back with the bands
+  const s0 = 0.6 - 0.3 * pull, hx = gx + ax * s0, hy = gy + ay * s0, hz = gz + az * s0;
+  if (slS === 2) {
+    const s1 = SP[6], dx = SP[3], dy = SP[4], dz = SP[5];
+    SP[6] += SP[7] * dt; SP[7] *= exp(-dt * 2.4); SP[11] += dt;
+    const s2 = SP[6], px = SP[0] + dx * s2, py = SP[1] + dy * s2, pz = SP[2] + dz * s2, k = exp((0.72 - s2) / 1.1);
+    SP[12] = px + SP[8] * k; SP[13] = py + SP[9] * k; SP[14] = pz + SP[10] * k;
+    let vx = dx - SP[8] * k / 1.1, vy = dy - SP[9] * k / 1.1, vz = dz - SP[10] * k / 1.1; const vl = sqrt(vx * vx + vy * vy + vz * vz);
+    SP[15] = vx / vl; SP[16] = vy / vl; SP[17] = vz / vl;
+    // the first lionfish within reach of the stretch of line just flown
+    let best = 1e9;
+    for (let j = 0; j < LIONS.length; j += 8) {
+      const sz = LIONS[j + 6]; if (sz <= 0) continue;
+      const ph = LIONS[j + 7] * TAU, r = LIONS[j + 5];
+      const qx = LIONS[j] + r * sin(t * 0.11 + ph) - SP[0], qy = LIONS[j + 1] + 0.12 * sin(t * 0.23 + ph * 3) - SP[1], qz = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2) - SP[2];
+      let al2 = qx * dx + qy * dy + qz * dz; al2 = al2 < s1 ? s1 : al2 > s2 ? s2 : al2;
+      const ex = qx - dx * al2, ey = qy - dy * al2, ez = qz - dz * al2, lim = 0.3 * sz + 0.1;
+      if (ex * ex + ey * ey + ez * ez < lim * lim && al2 < best) { best = al2; got = j; }
+    }
+    if (got >= 0) { LIONS[got + 6] = -LIONS[got + 6]; stop(); SFX(130, 45, 0.3, 0.35); }
+    else if (px * px + pz * pz < 22000 && py > -54 && py < -2 && sdAt(px, py, pz) > 0) { stop(); SFX(700, 250, 0.07, 0.15); }
+    else if (SP[11] > 1.1 || SP[7] < 2.5) stop();
+  } else if (slS === 3) {
+    SP[11] += dt / 0.55; let u = SP[11]; if (u > 1) u = 1; const e = u * u * (3 - 2 * u);
+    SP[12] = SP[18] + (hx - SP[18]) * e; SP[13] = SP[19] + (hy - SP[19]) * e; SP[14] = SP[20] + (hz - SP[20]) * e;
+    let vx = SP[15] + (ax - SP[15]) * e, vy = SP[16] + (ay - SP[16]) * e, vz = SP[17] + (az - SP[17]) * e; const vl = sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    SP[15] = vx / vl; SP[16] = vy / vl; SP[17] = vz / vl;
+    if (u >= 1) {
+      slS = 0;
+      if (got >= 0) { LIONS[got + 6] = 0; Q.writeBuffer(ibLion, got * 4, LIONS, got, 8); got = -1; nGot++; tally(); SFX(520, 880, 0.2, 0.12); }
+    }
+  }
+  if (slS < 2) { SP[12] = hx; SP[13] = hy; SP[14] = hz; SP[15] = ax; SP[16] = ay; SP[17] = az; }
+  const tx = SP[12], ty = SP[13], tz = SP[14], wx = SP[15], wy = SP[16], wz = SP[17];
+  if (got >= 0) { // the speared fish rides just behind the prongs, across the shaft
+    LIONS[got] = tx - wx * 0.1; LIONS[got + 1] = ty - wy * 0.1; LIONS[got + 2] = tz - wz * 0.1; LIONS[got + 3] = atan2(wz, wx) + PI / 2;
+    Q.writeBuffer(ibLion, got * 4, LIONS, got, 8);
+  }
+  slot(0, tx, ty, tz, 1, wx, wy, wz, 0);
+  slot(1, gx, gy, gz, 1, ax, ay, az, 1);
+  // bands from both sides of the grip to the tail of the spear; once it has left they hang slack and the line pays out
+  const ex = slS < 2 ? tx - wx * 1.15 : gx - ax * 0.22 - ux * 0.05, ey = slS < 2 ? ty - wy * 1.15 : gy - ay * 0.22 - uy * 0.05, ez = slS < 2 ? tz - wz * 1.15 : gz - az * 0.22 - uz * 0.05;
+  for (let k = 0; k < 2; k++) {
+    const sd2 = k ? 0.032 : -0.032, bx = gx - ax * 0.11 + rx * sd2, by = gy - ay * 0.11, bz = gz - az * 0.11 + rz * sd2;
+    const lx = ex - bx, ly = ey - by, lz = ez - bz, ll = sqrt(lx * lx + ly * ly + lz * lz) || 1;
+    slot(2 + k, bx, by, bz, ll, lx / ll, ly / ll, lz / ll, 2);
+  }
+  { const lx = tx - wx * 1.15 - gx, ly = ty - wy * 1.15 - gy, lz = tz - wz * 1.15 - gz, ll = sqrt(lx * lx + ly * ly + lz * lz) || 1; slot(4, gx, gy, gz, ll, lx / ll, ly / ll, lz / ll, 3); }
+  Q.writeBuffer(ibSling, 0, SL);
+}
+// The clue (C): a small glowing arrow just under the middle of the view, pointing at the nearest lionfish still free
+let clue = false, clueOn = false;
+function hint() {
+  clueOn = false; if (!clue) return;
+  const t = F[TIME], cp = cos(F[PIT]), fy = sin(F[PIT]), rx = cos(F[YAW]), rz = sin(F[YAW]), fx = cp * rz, fz = -cp * rx, ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const px = F[CX] + fx * 0.6 - ux * 0.06, py = F[CY] + fy * 0.6 - uy * 0.06, pz = F[CZ] + fz * 0.6 - uz * 0.06;
+  let best = 1e18, bx = 0, by = 0, bz = 0;
+  for (let j = 0; j < LIONS.length; j += 8) {
+    if (LIONS[j + 6] <= 0) continue;
+    const ph = LIONS[j + 7] * TAU, r = LIONS[j + 5];
+    const qx = LIONS[j] + r * sin(t * 0.11 + ph) - px, qy = LIONS[j + 1] + 0.12 * sin(t * 0.23 + ph * 3) - py, qz = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2) - pz, d = qx * qx + qy * qy + qz * qz;
+    if (d < best) { best = d; bx = qx; by = qy; bz = qz; }
+  }
+  if (best > 1e17) return; // none left
+  const l = sqrt(best) || 1;
+  slot(5, px, py, pz, 1, bx / l, by / l, bz / l, 4); Q.writeBuffer(ibSling, 160, SL, 40, 8); clueOn = true;
+}
+
 // ---------------------------------------------------------------- frame
 let hud = false;
 let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
@@ -475,6 +575,12 @@ function render() {
   r.setPipeline(pManta); r.setVertexBuffer(1, ibManta); r.drawIndexed(MANTA.ib.length, nManta, MANTA.i0, MANTA.v0, 0);
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
   r.setPipeline(pLion); r.setVertexBuffer(1, ibLion); r.drawIndexed(LION.ib.length, nLion, LION.i0, LION.v0, 0);
+  if (rise > 0.01 || slS > 1) { // the sling: spear, grip, two bands and, while the spear is out, its line
+    r.setPipeline(pSling); r.setVertexBuffer(1, ibSling);
+    r.drawIndexed(SPEAR.ib.length, 1, SPEAR.i0, SPEAR.v0, 0); r.drawIndexed(GRIP.ib.length, 1, GRIP.i0, GRIP.v0, 1);
+    r.drawIndexed(BAND.ib.length, slS > 1 ? 3 : 2, BAND.i0, BAND.v0, 2);
+  }
+  if (clueOn) { r.setPipeline(pSling); r.setVertexBuffer(1, ibSling); r.drawIndexed(ARROW.ib.length, 1, ARROW.i0, ARROW.v0, 5); }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
@@ -506,12 +612,13 @@ function render() {
 // each axis for the gradient
 const CE = new Float64Array([0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375]), CS = new Float64Array(7);
 const cv = (x, y, z) => { const b = CI[(x >> 2) + CN * ((y >> 2) + NY / 4 * (z >> 2))]; return b > 1 ? CG[b * 64 - 128 + (x & 3) + 4 * (y & 3) + 16 * (z & 3)] : b * 254 - 127; };
-function sd(j) {
-  const x = (F[CX] + CE[j * 3] - OX) / VS - CO, y = (F[CY] + CE[j * 3 + 1] - OY) / VS, z = (F[CZ] + CE[j * 3 + 2] - OZ) / VS - CO;
+const sdAt = (wx, wy, wz) => {
+  const x = (wx - OX) / VS - CO, y = (wy - OY) / VS, z = (wz - OZ) / VS - CO;
   const ix = x | 0, iy = y | 0, iz = z | 0, u = x - ix, v = y - iy, a = cv(ix, iy, iz), b = cv(ix, iy + 1, iz), c = cv(ix, iy, iz + 1), d = cv(ix, iy + 1, iz + 1);
   const p = a + (cv(ix + 1, iy, iz) - a) * u, q = b + (cv(ix + 1, iy + 1, iz) - b) * u, r = c + (cv(ix + 1, iy, iz + 1) - c) * u, s = d + (cv(ix + 1, iy + 1, iz + 1) - d) * u;
-  const e = p + (q - p) * v; CS[j] = (e + (r + (s - r) * v - e) * (z - iz)) / 127;
-}
+  const e = p + (q - p) * v; return (e + (r + (s - r) * v - e) * (z - iz)) / 127;
+};
+function sd(j) { CS[j] = sdAt(F[CX] + CE[j * 3], F[CY] + CE[j * 3 + 1], F[CZ] + CE[j * 3 + 2]); }
 // Moves the camera by F[MX..MZ] in steps shorter than its radius CR (so it can't pass through thin rock), pushing it
 // back out after each step and dropping velocity into the rock, so it slides along.
 const CR = 0.5;
@@ -574,6 +681,7 @@ function frame(now) {
     F[YAW] = yaw; F[PIT] = pitch; F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
     collide();
   }
+  sling(dt); hint();
   render();
   if (hud) {
     hN++; if (dtr > hMax) hMax = dtr; if (dtr < hMin) hMin = dtr; if (dtr > hPer * 1.5) { hLate++; hTot++; }
@@ -590,6 +698,8 @@ const key = (e, v) => {
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
       else if (e.code === 'KeyM') mute();
+      else if (e.code === 'KeyC') clue = !clue;
+      else if (e.code === 'KeyG') { hunt = !hunt; $('n').hidden = $('x').hidden = !hunt; tally(); }
       else if (e.code === 'Escape') ui(true);
       else if (e.code >= 'Digit1' && e.code <= 'Digit6') lookAt(...POSES[e.code.charCodeAt(5) - 49]);
     }
@@ -598,10 +708,13 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
+const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; held = false; };
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 canvas.addEventListener('click', capture);
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
+// the sling: the click that captures the mouse does not shoot
+addEventListener('mousedown', (e) => { if (!e.button && hunt && !menu && document.pointerLockElement === canvas) held = true; });
+addEventListener('mouseup', (e) => { if (!e.button) held = false; });
 addEventListener('blur', release);
 const touch = (e) => {
   e.preventDefault(); sound(); tN = e.touches.length;

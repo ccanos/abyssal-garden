@@ -582,9 +582,11 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 @vertex fn vsLion(i: VI) -> VL {
   var o: VL;
   let t = g.cam.w; let s = i.b.x; let ph = i.b.w * TAU;
-  let P = i.a.xyz + vec3f(i.b.y * sin(t * .11 + ph), .12 * sin(t * .23 + ph * 3.), i.b.y * .7 * sin(t * .083 + ph * 2.));
-  let yaw = i.a.w + .7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph);
-  let pit = .12 * sin(t * .13 + ph * 7.) - .18;
+  // a negative size: speared, it stays where the program puts it; size 0: caught, nothing is drawn
+  let on = i.b.z < 0.;
+  let P = i.a.xyz + select(vec3f(i.b.y * sin(t * .11 + ph), .12 * sin(t * .23 + ph * 3.), i.b.y * .7 * sin(t * .083 + ph * 2.)), vec3f(0.), on);
+  let yaw = i.a.w + select(.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph), 0., on);
+  let pit = select(.12 * sin(t * .13 + ph * 7.) - .18, 0., on);
   let T = vec3f(cos(yaw) * cos(pit), sin(pit), sin(yaw) * cos(pit));
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   var l = i.p; let f = i.n.w; let af = max(abs(f) - .06, 0.) / .94; let r = i.n.x * 15.875;
@@ -593,7 +595,7 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let w = sin(t * 1.2 + s * 31. + r * .5 - af * 2.) * af * af;
   l += vec3f(0., select(w * .09, 0., f > 0.), select(0., w * .08, f > 0.));
   // too small to matter past 75 m: shrunk away by 100 m
-  let wp = P + (T * l.x + Up * l.y + S * l.z) * i.b.z * ss(100., 75., distance(P, g.cam.xyz));
+  let wp = P + (T * l.x + Up * l.y + S * l.z) * abs(i.b.z) * ss(100., 75., distance(P, g.cam.xyz));
   o.cp = g.vp * vec4f(wp, 1.); o.wp = wp; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s; o.fa = f; o.fd = vec2f(r, i.n.y * 6.35);
   o.lt = shadow1(P);
   return o;
@@ -639,6 +641,32 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var c = alb * (E * (.25 + .75 * sat(nl) + thin * .7 * sat(-nl)) + amb(i.wp, n, vv.g, z) * 1.3);
   c += (E * pow(sat(dot(n, normalize(V + L))), 24.) * (.6 + 3. * ss(.02, .016, ed) * eye) + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .2 * vv.g) * (1. - fk);
   if (cut) { discard; }
+  return fin(fog(c, i.wp, z));
+}
+// the sling in the diver's hand: a = position + length scale, b = direction + material (0 steel, 1 wood, 2 rubber, 3 line,
+// 4 the arrow of the clue, which glows).
+// The warm colours are pushed towards red like the lionfish's, against the blue light
+@vertex fn vsSling(i: VI) -> VO {
+  var o: VO;
+  let T = normalize(i.b.xyz); let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  let w = i.a.xyz + T * i.p.x * i.a.w + Up * i.p.y + S * i.p.z;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = i.b.w + (1. - i.n.w) * .4; // aux 0: the glove and sleeve on the grip mesh
+  o.lt = shadow1(g.cam.xyz);
+  return o;
+}
+@fragment fn fsSling(i: VO) -> @location(0) vec4f {
+  let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
+  var n = normalize(i.n); n *= sign(dot(n, V) + 1e-4);
+  let z = zone(i.wp); let vv = vol(i.wp);
+  var alb = vec3f(.62, .68, .74); var sp = 3.;
+  if (i.sd > .5) { alb = vec3f(1.5, .6, .24) * (.75 + .25 * sin(i.op.y * 700. + sin(i.op.x * 60.) * 3.)); sp = .3; }
+  if (i.sd > 1.2) { alb = vec3f(.035, .05, .075); sp = .5; } // neoprene
+  if (i.sd > 1.5) { alb = vec3f(1.4, .3, .08); sp = .8; }
+  if (i.sd > 2.5) { alb = vec3f(.9, .9, .8); sp = .1; }
+  if (i.sd > 3.5) { return fin(vec3f(2.6, 1.5, .25) * (.35 + .65 * sat(dot(n, V)))); }
+  let E = sunE(i.wp.y, z) * i.lt;
+  var c = alb * (E * (.2 + .8 * sat(dot(n, L))) + amb(i.wp, n, vv.g, z) * 1.3);
+  c += (E * pow(sat(dot(n, normalize(V + L))), 40.) + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .3 * vv.g) * sp;
   return fin(fog(c, i.wp, z));
 }
 `;

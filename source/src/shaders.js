@@ -588,10 +588,12 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let calm = 1. - floor(i.b.y) * .01; let dr = fract(i.b.y) * calm;
   let P = i.a.xyz + select(vec3f(dr * sin(t * .11 + ph), .12 * calm * sin(t * .23 + ph * 3.), dr * .7 * sin(t * .083 + ph * 2.)), vec3f(0.), on);
   let yaw = i.a.w + select((.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph)) * calm, 0., on);
-  let pit = select((.12 * sin(t * .13 + ph * 7.) - .18) * calm, 0., on);
+  let pit = select((.12 * sin(t * .13 + ph * 7.) - .18) * calm, i.b.w, on); // speared: b.w is its pitch
   let T = vec3f(cos(yaw) * cos(pit), sin(pit), sin(yaw) * cos(pit));
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   var l = i.p; let f = i.n.w; let af = max(abs(f) - .06, 0.) / .94; let r = i.n.x * 15.875;
+  // going into the tube the fins fold back along the body: b.y of a speared fish says how far
+  l = vec3f(l.x, l.yz * (1. - .72 * select(0., i.b.y, on) * step(.03, abs(f))));
   // a slow wave down the body, then the fins: the median ones sway sideways, the paired ones wave up and down, ray after ray
   l.z += (sin(t * 1.7 + s * 50. + l.x * 4.) * .05 + sin(t * 15. + l.x * 5.) * .13 * (1. - calm)) * max(.3 - l.x, 0.); // startled: a fast tail beat
   let w = sin(t * 1.2 + s * 31. + r * .5 - af * 2.) * af * af;
@@ -670,6 +672,32 @@ struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var c = alb * (E * (.2 + .8 * sat(dot(n, L))) + amb(i.wp, n, vv.g, z) * 1.3);
   c += (E * pow(sat(dot(n, normalize(V + L))), 40.) + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .3 * vv.g) * sp;
   return fin(fog(c, i.wp, z));
+}
+// the catch tube, drawn over everything solid: clear plastic you see the fish through, milky flaps, solid rings.
+// a.w = how far the flaps are pushed open (they are the vertices with aux 0.5): out to the wall and a little deeper
+@vertex fn vsTube(i: VI) -> VO {
+  var o: VO;
+  let T = normalize(i.b.xyz); let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  let k = step(.3, i.n.w) * step(i.n.w, .7) * i.a.w * sat(i.p.x / .16);
+  let p = vec3f(i.p.x + k * .035, i.p.yz * (1. + k * (.102 / max(length(i.p.yz), .001) - 1.)));
+  let w = i.a.xyz + T * p.x + Up * p.y + S * p.z;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = i.b.w + (1. - i.n.w) * .4;
+  o.lt = shadow1(g.cam.xyz);
+  return o;
+}
+@fragment fn fsTube(i: VO) -> @location(0) vec4f {
+  let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
+  var n = normalize(i.n); n *= sign(dot(n, V) + 1e-4);
+  let z = zone(i.wp); let vv = vol(i.wp);
+  let k = i.sd - 5.; // 0 clear, .2 flaps, .4 solid
+  let fr = pow(1. - sat(dot(n, V)), 2.);
+  var alb = vec3f(.75, .9, 1.); var al = .1 + .45 * fr;
+  if (k > .1) { alb = vec3f(1.1, 1., .9); al = .55; }
+  if (k > .3) { alb = vec3f(1.5, .75, .12); al = 1.; }
+  let E = sunE(i.wp.y, z) * i.lt;
+  var c = alb * (E * (.25 + .75 * sat(dot(n, L))) + amb(i.wp, n, vv.g, z) * 1.3);
+  c += (E * pow(sat(dot(n, normalize(V + L))), 60.) * 3. + vec3f(.3, .6, .7) * fr * .5 * vv.g);
+  return vec4f(fin(fog(c, i.wp, z)).rgb * al, al);
 }
 `;
 

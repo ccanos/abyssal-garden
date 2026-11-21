@@ -660,7 +660,7 @@ function meshLionfish() {
   for (let k = 0; k < b.nv; k++) if (fin[k]) { s8[k * 16 + 12] = round(fin[k][0] * 8); s8[k * 16 + 13] = fin[k][1] * 20; s8[k * 16 + 14] = 0; }
   return b;
 }
-// Hawaiian sling, four meshes along +x (the last is the small arrow of the clue): the spear (tip at the origin, three prongs), the grip it slides through,
+// Hawaiian sling, five meshes along +x (the last two are the small arrow of the clue and the catch tube): the spear (tip at the origin, three prongs), the grip it slides through,
 // with the diver's glove and forearm around it, and one unit length of rubber band, which the shader stretches
 // (also used for the line the spear comes back on)
 function meshSling() {
@@ -681,5 +681,18 @@ function meshSling() {
   const arrow = new Mesh();
   arrow.tube([[-0.04, 0, 0], [0.012, 0, 0]], 0.006, 8, false, one);
   arrow.tube([[0.012, 0, 0], [0.012, 0, 0.0001], [0.046, 0, 0]], (j) => [0.006, 0.017, 0.0004][j], 8, true, one);
-  return [spear.build(), grip.build(), band.build(), arrow.build()];
+  // the tube the catch goes into: mouth at the origin, 0.7 long. aux 1 clear plastic, 0.5 the funnel of flaps that lets
+  // the fish in and not out, 0 the solid rings, bottom and handle
+  const tube = new Mesh(), TR = 0.11, TN = 20, ring = (x, r, aux) => { const o = []; for (let k = 0; k < TN; k++) { const a = k / TN * TAU; o.push(tube.v(x, cos(a) * r, sin(a) * r, aux)); } return o; };
+  const wall = (x0, x1, r0, r1, aux) => { const a = ring(x0, r0, aux), b = ring(x1, r1, aux); for (let k = 0; k < TN; k++) { const k2 = (k + 1) % TN; tube.quad(a[k], b[k], b[k2], a[k2]); } return b; };
+  wall(0.02, 0.68, TR, TR, 1);
+  wall(-0.014, 0.035, TR + 0.008, TR + 0.008, 0); wall(0.34, 0.365, TR + 0.005, TR + 0.005, 0);
+  const end = wall(0.66, 0.7, TR + 0.008, TR + 0.008, 0), mid = tube.v(0.7, 0, 0, 0); for (let k = 0; k < TN; k++) tube.tri(end[k], end[(k + 1) % TN], mid);
+  for (let k = 0; k < 8; k++) { // flaps: eight tongues from the rim, leaning in to a small opening
+    const a0 = (k + 0.08) / 8 * TAU, a1 = (k + 0.92) / 8 * TAU, am = (k + 0.5) / 8 * TAU, P = (x, a, r) => tube.v(x, cos(a) * r, sin(a) * r, 0.5);
+    const p0 = P(0, a0, TR), p1 = P(0, a1, TR), q0 = P(0.09, a0 * 0.75 + am * 0.25, 0.066), q1 = P(0.09, a1 * 0.75 + am * 0.25, 0.066), tip = P(0.16, am, 0.034);
+    tube.quad(p0, p1, q1, q0); tube.tri(q0, q1, tip);
+  }
+  tube.tube([[0.2, TR, 0], [0.24, TR + 0.06, 0], [0.46, TR + 0.06, 0], [0.5, TR, 0]], 0.013, 6, false, () => 0);
+  return [spear.build(), grip.build(), band.build(), arrow.build(), tube.build()];
 }

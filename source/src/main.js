@@ -105,6 +105,7 @@ const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: 
 const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
 const pManta = scenePipe(mAnim, 'vsManta', 'fsManta', [vbSolid, ibAnim]);
 const pLion = scenePipe(mAnim, 'vsLion', 'fsLion', [vbSolid, ibAnim]), pSling = scenePipe(mAnim, 'vsSling', 'fsSling', [vbSolid, ibAnim]);
+const pTube = scenePipe(mAnim, 'vsTube', 'fsTube', [vbSolid, ibAnim], { blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } });
 const pSurf = scenePipe(mSurf, 'vs', 'fs', [], { strip: true }), pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
 const pBub = scenePipe(mSpr, 'vsBub', 'fsBub', [ibBub], { strip: true, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } });
 const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
@@ -275,7 +276,7 @@ D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 
 await say('Building set pieces…', 0.94, 1200);
 // mesh ids: 0-3 boulders, 4-6 sponges, 7-8 coral, 9 tube sponge, 10 whale fluke, 11 ship, 12 manta, 13 fish,
 // 14-20 rock chunks + pebbles, 21-22 coral LOD, 23-25 far LOD of the large rock chunks, 26 lionfish,
-// 27-30 sling: spear, grip, rubber band, clue arrow
+// 27-31 sling: spear, grip, rubber band, clue arrow, catch tube
 const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22, 3),
   meshLathe([[0, 0, 0.5], [0.34, 0, 0.6], [0.5, 0.2, 0.85], [0.6, 0.6, 1], [0.55, 0.95, 1], [0.47, 1.08, 1], [0.38, 1.1, 0.9], [0.3, 1.0, 0.45], [0.26, 0.6, 0.15], [0, 0.35, 0.05]], 18, 0.3, 9),
   meshLathe([[0, 0, 0.5], [0.2, 0, 0.6], [0.26, 0.5, 0.85], [0.4, 1.25, 1], [0.4, 1.42, 1], [0.33, 1.48, 0.9], [0.26, 1.38, 0.4], [0.18, 0.8, 0.12], [0, 0.5, 0.05]], 16, 0.35, 8),
@@ -394,7 +395,9 @@ if (hasTS) {
 // Hold the mouse button to draw the spear back against the bands, let go to shoot. The spear flies along the view
 // axis (its picture starts at the hand and joins that line within a couple of metres), stops in rock or when it is
 // spent, and comes back on its line, with the lionfish it hit. Speared fish stay caught: there are only so many.
-const SL = new Float32Array(48), ibSling = buf(SL, BU.VERTEX), SPEAR = meshes[27], GRIP = meshes[28], BAND = meshes[29], ARROW = meshes[30], LIONS = Wd.lions;
+// A catch goes into the tube: it comes up from below, the spear pushes the fish in through the flaps and comes out
+// without it. The tube shows its last three fish.
+const SL = new Float32Array(56), ibSling = buf(SL, BU.VERTEX), SPEAR = meshes[27], GRIP = meshes[28], BAND = meshes[29], ARROW = meshes[30], TUBE = meshes[31], LIONS = Wd.lions;
 // spear state: 0-2 origin, 3-5 direction, 6 distance along it, 7 speed, 8-10 offset of its picture at the start,
 // 11 time, 12-14 tip as drawn, 15-17 direction as drawn, 18-20 where it stopped
 const SP = new Float64Array(21);
@@ -405,13 +408,16 @@ const lionAt = (j, t) => {
   LP[0] = LIONS[j] + r * sin(t * 0.11 + ph); LP[1] = LIONS[j + 1] + 0.12 * w * sin(t * 0.23 + ph * 3); LP[2] = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2);
   return w;
 };
-let hunt = false, slS = 0, pull = 0, rise = 0, held = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back
+let hunt = false, slS = 0, pull = 0, rise = 0, held = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back, 4 at the tube
+let tubeUp = 0, bagT = 0, bagShown = false, flap = 0, bagSnd = 0; const BAG = new Int32Array(3).fill(-1), GOT = new Float64Array(3); // GOT: size of the fish on the spear, how far it is turned along the tube, how far folded and shrunk
+// puts lionfish j at a point, heading along a direction, at a size, its fins folded by `fold` (speared state)
+const place = (j, x, y, z, dx, dy, dz, size, fold) => { LIONS[j] = x; LIONS[j + 1] = y; LIONS[j + 2] = z; LIONS[j + 3] = atan2(dz, dx); LIONS[j + 5] = fold; LIONS[j + 6] = -size; LIONS[j + 7] = Math.asin(dy < -1 ? -1 : dy > 1 ? 1 : dy); Q.writeBuffer(ibLion, j * 4, LIONS, j, 8); };
 const slot = (k, x, y, z, len, dx, dy, dz, kind) => { const o = k * 8; SL[o] = x; SL[o + 1] = y; SL[o + 2] = z; SL[o + 3] = len; SL[o + 4] = dx; SL[o + 5] = dy; SL[o + 6] = dz; SL[o + 7] = kind; };
 const tally = () => { $('n').textContent = nGot < nLion ? `Lionfish ${nGot} / ${nLion}` : `All ${nLion} lionfish caught`; };
 const stop = () => { slS = 3; SP[11] = 0; SP[18] = SP[12]; SP[19] = SP[13]; SP[20] = SP[14]; };
 function sling(dt) {
   rise += ((hunt ? 1 : 0) - rise) * (1 - exp(-dt * 9));
-  if (rise < 0.01 && slS < 2) { slS = pull = 0; return; }
+  if (rise < 0.01 && slS < 2 && tubeUp < 0.01 && !bagShown) { slS = pull = 0; return; }
   // camera basis, as render() is about to compute it
   const cx = F[CX], cy = F[CY], cz = F[CZ], cp = cos(F[PIT]), fy = sin(F[PIT]), rx = cos(F[YAW]), rz = sin(F[YAW]), fx = cp * rz, fz = -cp * rx, ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
   // the grip: bottom right of the view (below it while stowed), breathing a little, the spear pointing at the view axis 12 m out
@@ -446,7 +452,7 @@ function sling(dt) {
       const ex = qx - dx * al2, ey = qy - dy * al2, ez = qz - dz * al2, lim = 0.3 * sz + 0.1;
       if (ex * ex + ey * ey + ez * ez < lim * lim && al2 < best) { best = al2; got = j; }
     }
-    if (got >= 0) { LIONS[got + 6] = -LIONS[got + 6]; stop(); SFX(130, 45, 0.3, 0.35); }
+    if (got >= 0) { GOT[0] = LIONS[got + 6]; GOT[1] = GOT[2] = 0; LIONS[got + 6] = -GOT[0]; stop(); SFX(130, 45, 0.3, 0.35); }
     else if (px * px + pz * pz < 22000 && py > -54 && py < -2 && sdAt(px, py, pz) > 0) { stop(); scare(1e9); SFX(700, 250, 0.07, 0.15); }
     else if (SP[11] > 1.1 || SP[7] < 2.5) { stop(); scare(1e9); }
     else scare(s2 - 0.3);
@@ -455,16 +461,49 @@ function sling(dt) {
     SP[12] = SP[18] + (hx - SP[18]) * e; SP[13] = SP[19] + (hy - SP[19]) * e; SP[14] = SP[20] + (hz - SP[20]) * e;
     let vx = SP[15] + (ax - SP[15]) * e, vy = SP[16] + (ay - SP[16]) * e, vz = SP[17] + (az - SP[17]) * e; const vl = sqrt(vx * vx + vy * vy + vz * vz) || 1;
     SP[15] = vx / vl; SP[16] = vy / vl; SP[17] = vz / vl;
-    if (u >= 1) {
-      slS = 0;
-      if (got >= 0) { LIONS[got + 6] = 0; Q.writeBuffer(ibLion, got * 4, LIONS, got, 8); got = -1; nGot++; tally(); SFX(520, 880, 0.2, 0.12); }
-    }
+    if (u >= 1) { slS = got >= 0 ? 4 : 0; bagT = 0; }
   }
+  // the tube: slides in along its own length from the bottom left once a fish is on its way back, its mouth near the
+  // middle of the view and its bottom out of it, and back out when the spear has left
+  tubeUp += ((got >= 0 && slS > 2 || slS === 4 ? 1 : 0) - tubeUp) * (1 - exp(-dt * 7));
+  const td = (1 - tubeUp) * 0.95, dX = rx * -0.759 + ux * -0.577 + fx * -0.303, dY = uy * -0.577 + fy * -0.303, dZ = rz * -0.759 + uz * -0.577 + fz * -0.303;
+  const mX = cx + fx * 0.75 + rx * 0.06 - ux * 0.06 + dX * td, mY = cy + fy * 0.75 - uy * 0.06 + dY * td, mZ = cz + fz * 0.75 + rz * 0.06 - uz * 0.06 + dZ * td;
+  if (slS === 4) {
+    // 0.45 s to turn the spear and bring its tip to the mouth, 0.4 s in, the fish is let go, 0.2 s out, 0.35 s back to the hand
+    bagT += dt; const T = bagT;
+    let e = T < 0.45 ? T / 0.45 : T < 0.85 ? (T - 0.45) / 0.4 : T < 1.05 ? (T - 0.85) / 0.2 : (T - 1.05) / 0.35; e = e > 1 ? 1 : e; e = e * e * (3 - 2 * e);
+    const oX = mX - dX * 0.15, oY = mY - dY * 0.15, oZ = mZ - dZ * 0.15, iX = mX + dX * 0.46, iY = mY + dY * 0.46, iZ = mZ + dZ * 0.46;
+    // q: 0 at the hand, 1 lined up with the tube; inn: how far inside
+    const q = T < 0.45 ? e : T < 1.05 ? 1 : 1 - e, inn = T < 0.45 ? 0 : T < 0.85 ? e : T < 1.05 ? 1 - e : 0;
+    const pX = oX + (iX - oX) * inn, pY = oY + (iY - oY) * inn, pZ = oZ + (iZ - oZ) * inn;
+    SP[12] = hx + (pX - hx) * q; SP[13] = hy + (pY - hy) * q; SP[14] = hz + (pZ - hz) * q;
+    let vx = ax + (dX - ax) * q, vy = ay + (dY - ay) * q, vz = az + (dZ - az) * q; const vl = sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    SP[15] = vx / vl; SP[16] = vy / vl; SP[17] = vz / vl;
+    GOT[1] = inn; GOT[2] = q;
+    // the flaps give way as the fish goes through, stay a little apart around the shaft, and flutter shut behind it
+    flap = T < 0.45 ? 0 : T < 0.85 ? 0.12 + 0.88 * sin(PI * (inn < 0.75 ? inn / 0.75 : 1)) : T < 1.05 ? 0.12 : 0.3 * exp((1.05 - T) * 9) * cos((T - 1.05) * 38);
+    if (bagSnd < 1 && T > 0.5) { bagSnd = 1; SFX(170, 430, 0.08, 0.22); } // pop through the flaps
+    if (T >= 0.85 && got >= 0) { // the fish stays in the tube; the oldest of four is dropped
+      if (BAG[2] >= 0) { LIONS[BAG[2] + 6] = 0; Q.writeBuffer(ibLion, BAG[2] * 4, LIONS, BAG[2], 8); }
+      BAG[2] = BAG[1]; BAG[1] = BAG[0]; BAG[0] = got; got = -1; nGot++; tally(); SFX(105, 62, 0.22, 0.4); // a hollow knock in the tube
+    }
+    if (bagSnd < 2 && T > 1.08) { bagSnd = 2; SFX(520, 880, 0.2, 0.1); }
+    if (T >= 1.4) slS = 0;
+  } else { flap *= exp(-dt * 12); bagSnd = 0; }
+  // the fish in the tube: nose to tail along it, the newest nearest the mouth. Out of sight they are not drawn
+  if (tubeUp > 0.01) {
+    for (let i = 0; i < 3; i++) if (BAG[i] >= 0) { const s = i === 1 ? -1 : 1, o = i === 1 ? 0.04 : i ? -0.04 : 0, dp = 0.42 + i * 0.07; place(BAG[i], mX + dX * dp + ux * o, mY + dY * dp + uy * o, mZ + dZ * dp + uz * o, dX * s, dY * s, dZ * s, 0.38, 1); }
+    bagShown = true;
+  } else if (bagShown) {
+    for (let i = 0; i < 3; i++) if (BAG[i] >= 0) { LIONS[BAG[i] + 6] = 0; Q.writeBuffer(ibLion, BAG[i] * 4, LIONS, BAG[i], 8); }
+    bagShown = false;
+  }
+  slot(6, mX, mY, mZ, flap, dX, dY, dZ, 5);
   if (slS < 2) { SP[12] = hx; SP[13] = hy; SP[14] = hz; SP[15] = ax; SP[16] = ay; SP[17] = az; }
   const tx = SP[12], ty = SP[13], tz = SP[14], wx = SP[15], wy = SP[16], wz = SP[17];
-  if (got >= 0) { // the speared fish rides just behind the prongs, across the shaft
-    LIONS[got] = tx - wx * 0.1; LIONS[got + 1] = ty - wy * 0.1; LIONS[got + 2] = tz - wz * 0.1; LIONS[got + 3] = atan2(wz, wx) + PI / 2;
-    Q.writeBuffer(ibLion, got * 4, LIONS, got, 8);
+  if (got >= 0) { // the speared fish rides just behind the prongs, across the shaft; on the way to the tube it folds its fins and shrinks to fit, going in it turns along it
+    const k = GOT[1], hl = sqrt(wx * wx + wz * wz) || 1; let qx = -wz / hl * (1 - k) + wx * k, qy = wy * k, qz = wx / hl * (1 - k) + wz * k; const ql = sqrt(qx * qx + qy * qy + qz * qz) || 1, bk = 0.1 - 0.08 * k;
+    place(got, tx - wx * bk, ty - wy * bk, tz - wz * bk, qx / ql, qy / ql, qz / ql, GOT[0] + (0.38 - GOT[0]) * GOT[2], GOT[2]);
   }
   slot(0, tx, ty, tz, 1, wx, wy, wz, 0);
   slot(1, gx, gy, gz, 1, ax, ay, az, 1);
@@ -638,6 +677,7 @@ function render() {
   r.setPipeline(pLeafS); r.setVertexBuffer(0, ibSmall); drawCells(r, Wd.small.start, Wd.small.lo, Wd.small.hi, 1.5, false, 6, 0, 70);
   r.setPipeline(pSurf); r.draw(4);
   r.setPipeline(pBack); r.draw(4);
+  if (tubeUp > 0.01) { r.setPipeline(pTube); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ibSling); r.drawIndexed(TUBE.ib.length, 1, TUBE.i0, TUBE.v0, 6); } // see-through: after everything solid
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);

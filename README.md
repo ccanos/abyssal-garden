@@ -3,7 +3,12 @@
 **A dreamy underwater world you can swim through, right in your browser.**
 
 Towering kelp forests, sunbeams pouring through a rippling surface, a sunken ship, manta rays gliding overhead.
-And all of it is made by code: no images, no 3D models, no sound files. The whole world fits in **one 96 KB HTML file**.
+And all of it is made by code: no images, no 3D models, no sound files. The whole world fits in **one HTML file** of about 117 KB.
+
+> **This is a fork** of [Abyssal Garden by Maksymilian Dendura (Noniv)](https://github.com/Noniv/abyssal-garden).
+> The world, the renderer, the light, the sound and the idea are all his, and they are remarkable: a whole sea you
+> can swim through, sculpted and drawn from nothing but code, in a file smaller than most photos. Go and see the
+> original first. This fork adds lionfish and a way to hunt them; see [What this fork adds](#what-this-fork-adds) and [Why lionfish](#why-lionfish).
 
 ![Kelp forest with a stone whale tail and a manta ray](.github/screenshots/whale-fluke.jpg)
 
@@ -15,13 +20,15 @@ And all of it is made by code: no images, no 3D models, no sound files. The whol
 
 Nothing to install, and it works offline. It needs a browser with **WebGPU**. If you see *"This scene needs WebGPU"*, update your browser or switch to Chrome / Edge.
 
+On Linux with Chromium, if you see *"No WebGPU adapter found"*, close Chromium and start it with `./run-chromium.sh`.
+
 ## What's down there
 
 - **Kelp forests** that sway in the current and sparkle with tiny gold and green specks
 - **Light rays** streaming down from a wavy surface, with shimmering caustics on the sea floor
 - **A sunken wooden ship**, a **giant stone whale tail**, rock arches, canyons and floating boulders
 - **Manta rays**, schools of fish, lionfish hovering over the coral, rising bubbles and drifting particles
-- **A lionfish hunt**, if you want one: press **G** to take out a Hawaiian sling, hold the mouse button to draw the spear back and let go to shoot. Each catch goes into a tube that keeps it. There are 100 lionfish and they do not come back, and a near miss sends them darting away; **C** shows an arrow pointing at the nearest one
+- **A lionfish hunt**, if you want one (added in this fork): a Hawaiian sling, 100 lionfish, and a tube to keep the catch in
 - **A purple grotto** with glowing magenta ground cover, coral and barrel sponges
 - **A soundscape** made up as you listen: a deep rumble, distant whale calls, soft chimes and bubbles
 
@@ -31,6 +38,43 @@ Nothing to install, and it works offline. It needs a browser with **WebGPU**. If
 | ![Barrel sponges](.github/screenshots/sponge-garden.jpg) | ![Light rays over the kelp basin](.github/screenshots/light-rays.jpg) |
 
 ![The purple grotto](.github/screenshots/purple-grotto.jpg)
+
+## What this fork adds
+
+The original is a place to drift through and look at. This fork keeps it exactly that way until you press **G**: everything below is on top of the original, and nothing of the original was removed.
+
+- **Lionfish.** 100 of them, built from code like everything else: a boxy head, tall dorsal spines each with its flag of skin, wide pectoral fans, banded and spotted fins. They hover nose-down and barely move, as real ones do. They are always in the same places, where a diver would look: in and around the wreck, in the tunnels, under the deep arches, in front of each viewpoint, at the whale tail and in the deep gardens.
+- **A hunt with a Hawaiian sling.** **G** takes the sling out. Hold the mouse button to draw the spear back against the bands, let go to shoot; the longer you hold, the farther it flies. The spear comes back on its line.
+- **Fish that react.** A spear that passes close to a lionfish without hitting it sends it darting a few metres away. Swimming up to them does nothing.
+- **A catch tube.** A speared fish is pushed into a see-through tube through a funnel of flaps and stays there when the spear comes out. The tube shows its last three fish, and a tally counts the catch. Caught fish do not come back until you reload the page.
+- **A clue.** **C** shows a small glowing arrow under the aiming ring that points at the nearest lionfish still free.
+- **Sounds** for the shot, the hit, the tube and the catch, synthesized like the rest.
+- **A launcher for Chromium on Linux**, [`run-chromium.sh`](run-chromium.sh): Chromium there does not hand out a WebGPU adapter by default, and the script starts it with the two flags that fix that.
+
+What is different from the original, apart from the additions:
+
+- The file is larger: about 117 KB against the original's 96 KB.
+- The rest of the world is unchanged. The lionfish are placed with their own random seed after everything else, so every kelp stalk, rock and fish school is where the original put it.
+- The hunt is for keyboard and mouse only. On a touchscreen the fork behaves like the original.
+- The performance figures further down are the original author's measurements and were not taken again for this fork.
+- The spear stops in rock, but the wreck and the other props are not solid to it, or to a fleeing fish.
+- The links in the start menu still go to the original repository and to its author's support page, on purpose.
+
+## Why lionfish
+
+The hunt is not an arbitrary choice of target. Lionfish are beautiful, and in the Indo-Pacific, where they come from, they belong. In the western Atlantic, the Caribbean and the Gulf of Mexico they are one of the most damaging marine invasions on record.
+
+- **They arrived by human hand.** They were first sighted off south-eastern Florida in 1985, most likely released from aquariums, and are now established through much of the Caribbean.
+- **Almost nothing there eats them.** They have very few predators outside their home range, and the fish they hunt do not recognise them as a threat.
+- **They breed fast.** They mature in under a year, and NOAA puts a female's output in the Caribbean at over two million eggs a year, carried far by surface currents.
+- **They empty reefs of young fish.** In a field experiment in the Bahamas, a single lionfish cut the number of young native fish settling on a small reef by 79% on average in five weeks. That was a short study on small reefs, but later work found fewer native fish and fewer species where lionfish are present. Their prey includes the young of snapper and grouper, which people fish for, and the grazers that keep algae from smothering coral.
+- **They cannot be eradicated any more.** NOAA researchers concluded that the population cannot be eliminated with conventional methods. What does work is keeping numbers down locally, by hand, with a spear: studied removal derbies cut local numbers by about half, but only where the effort is kept up.
+
+That last point is why this matters beyond a game. Where governments and marine parks act and keep acting, reefs get relief. That means funding regular removals, licensing and training divers as the Cayman Islands do, and building a market for lionfish as food. A single clean-up fades within months, and larvae drift between countries, so one island acting alone is not enough. If you live or dive in the region, ask what your authorities are doing, and support those who do the work.
+
+Three things anyone can do: never release an aquarium animal or plant into the wild; eat lionfish where it is offered, since it is a good fish once the venomous spines are removed; and if you dive, join a removal programme through a local organisation, with training, because the spines give a painful sting and the rules on spearfishing differ from place to place.
+
+Sources: [NOAA Fisheries, impacts of invasive lionfish](https://www.fisheries.noaa.gov/southeast/ecosystems/impacts-invasive-lionfish) · [NOAA National Marine Sanctuaries lionfish response plan](https://sanctuaries.noaa.gov/science/conservation/lionfish15.html) · [Albins & Hixon 2008, Marine Ecology Progress Series](https://int-res.com/abstracts/meps/v367/p233-238) · [World Resources Institute, Reefs at Risk](https://www.wri.org/research/reefs-risk-revisited/atlantic-and-caribbean-lionfish-invasion-threatens-reefs) · [study of removal derbies](https://phys.org/news/2015-08-strategic-culling-lionfish-invasion.html)
 
 ## Controls
 
@@ -43,6 +87,9 @@ Nothing to install, and it works offline. It needs a browser with **WebGPU**. If
 | Jump to a viewpoint | `1` to `6` (the spots in the screenshots) |
 | Menu | `Esc` releases the mouse and opens the menu with the list of controls; **Resume** takes you back |
 | Sound on / off | `M` (sound starts when you dive in) |
+| Sling out / away | `G` |
+| Draw and shoot | Hold the left mouse button, let go to shoot (with the sling out) |
+| Clue | `C` shows or hides the arrow to the nearest lionfish |
 | Performance stats | `H` |
 | Detail level | **Low**, **Medium** or **High** in the menu (reloads the page) |
 
@@ -102,6 +149,8 @@ Some easy first tweaks:
 - **Brightness and light rays:** `EXPO` and `RAYS` in `main.js`
 - **Swimming speed:** search for `26 : 7` in `main.js` (fast speed : normal speed)
 
-## License
+## Credits and license
 
-[MIT](LICENSE): free to use, change and share, including in your own projects.
+Abyssal Garden was created by Maksymilian Dendura: [github.com/Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden). If you like what you see here, the original is the work to star and support.
+
+[MIT](LICENSE), as the original: free to use, change and share, including in your own projects.

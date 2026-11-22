@@ -41,10 +41,10 @@ On Linux with Chromium, if you see *"No WebGPU adapter found"*, close Chromium a
 
 ## What this fork adds
 
-The original is a place to drift through and look at. This fork keeps it exactly that way until you press **G**: everything below is on top of the original, and nothing of the original was removed.
+The original is a place to drift through and look at. This fork puts a sling in your hand when you dive in. Press **G** to put it away and it is the original again: everything below is on top of the original, and nothing of the original was removed.
 
 - **Lionfish.** 100 of them, built from code like everything else: a boxy head, tall dorsal spines each with its flag of skin, wide pectoral fans, banded and spotted fins. They hover nose-down and barely move, as real ones do. They are always in the same places, where a diver would look: in and around the wreck, in the tunnels, under the deep arches, in front of each viewpoint, at the whale tail and in the deep gardens.
-- **A hunt with a Hawaiian sling.** **G** takes the sling out. Hold the mouse button to draw the spear back against the bands, let go to shoot; the longer you hold, the farther it flies. The spear comes back on its line.
+- **A hunt with a Hawaiian sling.** The sling is out from the start; **G** puts it away and takes it out again. Hold the mouse button to draw the spear back against the bands, let go to shoot; the longer you hold, the farther it flies. The spear comes back on its line.
 - **Fish that react.** A spear that passes close to a lionfish without hitting it sends it darting a few metres away. Swimming up to them does nothing.
 - **A catch tube.** A speared fish is pushed into a see-through tube through a funnel of flaps and stays there when the spear comes out. The tube shows its last three fish, and a tally counts the catch. Caught fish do not come back until you reload the page.
 - **A clue.** **C** shows a small glowing arrow under the aiming ring that points at the nearest lionfish still free.
@@ -53,9 +53,9 @@ The original is a place to drift through and look at. This fork keeps it exactly
 
 What is different from the original, apart from the additions:
 
-- The file is larger: about 117 KB against the original's 96 KB.
+- The file is larger: about 119 KB against the original's 96 KB.
 - The rest of the world is unchanged. The lionfish are placed with their own random seed after everything else, so every kelp stalk, rock and fish school is where the original put it.
-- The hunt is for keyboard and mouse only. On a touchscreen the fork behaves like the original.
+- On a touchscreen there are three more buttons in the scene: a round one to draw the sling and shoot, **Sling** to put it away and **Clue** for the arrow. The right half of the scene only turns the view, to aim; the original swims wherever you touch. A stick is drawn for each thumb, a ring with a knob that follows the finger. The viewpoints still need a keyboard.
 - The performance figures further down are the original author's measurements and were not taken again for this fork.
 - The spear stops in rock, but the wreck and the other props are not solid to it, or to a fleeing fish.
 - The links in the start menu still go to the original repository and to its author's support page, on purpose.
@@ -87,15 +87,15 @@ Sources: [NOAA Fisheries, impacts of invasive lionfish](https://www.fisheries.no
 | Jump to a viewpoint | `1` to `6` (the spots in the screenshots) |
 | Menu | `Esc` releases the mouse and opens the menu with the list of controls; **Resume** takes you back |
 | Sound on / off | `M` (sound starts when you dive in) |
-| Sling out / away | `G` |
-| Draw and shoot | Hold the left mouse button, let go to shoot (with the sling out) |
+| Sling away / out | `G` (it is out when you dive in) |
+| Draw and shoot | Hold the left mouse button, let go to shoot |
 | Clue | `C` shows or hides the arrow to the nearest lionfish |
 | Performance stats | `H` |
 | Detail level | **Low**, **Medium** or **High** in the menu (reloads the page) |
 
 The seabed, cliffs and arches are solid: you glide along the rock instead of swimming into it, and you still fit through every tunnel and arch. Kelp, plants, corals, sponges, loose rocks, the floating boulders, the ship and the whale tail you can swim through.
 
-**On a touchscreen:** hold one finger down to swim forward and slide it to steer. Put a second finger down to go faster. The `≡` button in the corner opens the menu. Phones always show the scene in landscape and start on Low or Medium detail. (Touch support is experimental.)
+**On a touchscreen:** hold a finger down on the left half of the scene to swim forward and slide it to steer. Put a second finger down on that half to go faster. A finger on the right half only turns the view: you look around and line a fish up without swimming, and it works while the other hand swims too. Each half shows a stick, a ring with a knob in it: the two wait in the bottom corners, and when you touch, the one of that half jumps under your finger and its knob follows it. On the left the ring stays where you touched, and the further the knob is from its centre the faster you keep turning; on the right the ring comes along with the finger. To shoot, hold the round button in the bottom right corner with your right thumb: you stop swimming and the sling is drawn, the left finger now only aims, and lifting the thumb shoots. The **Sling** button puts the sling away and takes it out again, **Clue** shows or hides the arrow to the nearest lionfish, and the `≡` button in the corner opens the menu. Phones always show the scene in landscape and start on Low or Medium detail. (Touch support is experimental.)
 
 ## Detail levels
 

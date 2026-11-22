@@ -391,8 +391,9 @@ if (hasTS) {
   tsBegin = { querySet: qs, beginningOfPassWriteIndex: 0 }; tsEnd = { querySet: qs, endOfPassWriteIndex: 1 };
 }
 
-// ---------------------------------------------------------------- lionfish hunt (G): a Hawaiian sling
-// Hold the mouse button to draw the spear back against the bands, let go to shoot. The spear flies along the view
+// ---------------------------------------------------------------- lionfish hunt: a Hawaiian sling
+// In the hand from the start; G (the Sling button on a touchscreen) puts it away and takes it out again.
+// Hold the mouse button (the round button on a touchscreen) to draw the spear back against the bands, let go to shoot. The spear flies along the view
 // axis (its picture starts at the hand and joins that line within a couple of metres), stops in rock or when it is
 // spent, and comes back on its line, with the lionfish it hit. Speared fish stay caught: there are only so many.
 // A catch goes into the tube: it comes up from below, the spear pushes the fish in through the flaps and comes out
@@ -408,15 +409,18 @@ const lionAt = (j, t) => {
   LP[0] = LIONS[j] + r * sin(t * 0.11 + ph); LP[1] = LIONS[j + 1] + 0.12 * w * sin(t * 0.23 + ph * 3); LP[2] = LIONS[j + 2] + r * 0.7 * sin(t * 0.083 + ph * 2);
   return w;
 };
-let hunt = false, slS = 0, pull = 0, rise = 0, held = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back, 4 at the tube
+let hunt = true, slS = 0, pull = 0, rise = 0, held = false, tF = false, got = -1, nGot = 0; // slS: 0 ready, 1 drawing, 2 flying, 3 coming back, 4 at the tube; tF: held by a finger on the round button
 let tubeUp = 0, bagT = 0, bagShown = false, flap = 0, bagSnd = 0; const BAG = new Int32Array(3).fill(-1), GOT = new Float64Array(3); // GOT: size of the fish on the spear, how far it is turned along the tube, how far folded and shrunk
 // puts lionfish j at a point, heading along a direction, at a size, its fins folded by `fold` (speared state)
 const place = (j, x, y, z, dx, dy, dz, size, fold) => { LIONS[j] = x; LIONS[j + 1] = y; LIONS[j + 2] = z; LIONS[j + 3] = atan2(dz, dx); LIONS[j + 5] = fold; LIONS[j + 6] = -size; LIONS[j + 7] = Math.asin(dy < -1 ? -1 : dy > 1 ? 1 : dy); Q.writeBuffer(ibLion, j * 4, LIONS, j, 8); };
 const slot = (k, x, y, z, len, dx, dy, dz, kind) => { const o = k * 8; SL[o] = x; SL[o + 1] = y; SL[o + 2] = z; SL[o + 3] = len; SL[o + 4] = dx; SL[o + 5] = dy; SL[o + 6] = dz; SL[o + 7] = kind; };
 const tally = () => { $('n').textContent = nGot < nLion ? `Lionfish ${nGot} / ${nLion}` : `All ${nLion} lionfish caught`; };
 const stop = () => { slS = 3; SP[11] = 0; SP[18] = SP[12]; SP[19] = SP[13]; SP[20] = SP[14]; };
+// takes the sling out or puts it away, with its tally, aiming ring and round button
+const bFire = $('t'), bSling = $('y');
+const arm = (on) => { hunt = on; $('n').hidden = $('x').hidden = bFire.hidden = !on; bSling.className = on ? 'on' : ''; tally(); };
 function sling(dt) {
-  rise += ((hunt ? 1 : 0) - rise) * (1 - exp(-dt * 9));
+  rise += ((hunt && !menu ? 1 : 0) - rise) * (1 - exp(-dt * 9)); // lowered behind the menu
   if (rise < 0.01 && slS < 2 && tubeUp < 0.01 && !bagShown) { slS = pull = 0; return; }
   // camera basis, as render() is about to compute it
   const cx = F[CX], cy = F[CY], cz = F[CZ], cp = cos(F[PIT]), fy = sin(F[PIT]), rx = cos(F[YAW]), rz = sin(F[YAW]), fx = cp * rz, fz = -cp * rx, ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
@@ -561,8 +565,10 @@ function flee(dt) {
     if (tm >= 2) FL[k] = -1;
   }
 }
-// The clue (C): a small glowing arrow just under the middle of the view, pointing at the nearest lionfish still free
+// The clue (C, the Clue button on a touchscreen): a small glowing arrow just under the middle of the view, pointing at
+// the nearest lionfish still free
 let clue = false, clueOn = false;
+const bClue = $('u'), spot = (on) => { clue = on; bClue.className = on ? 'on' : ''; };
 function hint() {
   clueOn = false; if (!clue) return;
   const t = F[TIME], cp = cos(F[PIT]), fy = sin(F[PIT]), rx = cos(F[YAW]), rz = sin(F[YAW]), fx = cp * rz, fz = -cp * rx, ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
@@ -580,7 +586,7 @@ function hint() {
 
 // ---------------------------------------------------------------- frame
 let hud = false;
-let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
+let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0, aId = -1, aX = 0, aY = 0, aX0 = 0, aY0 = 0; // tId: the finger that swims, aId: the one that only aims
 const TANH = 0.6, NEAR = 0.1, EXPO = 0.62, RAYS = 0.54;
 const submitList = [null];
 const rowOrd = new Uint8Array(CELLS);
@@ -752,18 +758,24 @@ function frame(now) {
   }
   F[TIME] += dt;
   {
-    // touch: holding the finger away from where it went down keeps turning, like a joystick
+    // touch: holding the swimming finger away from where it went down keeps turning, like a joystick.
+    // Not while the other thumb draws the sling: then the view only follows the finger, to aim
     if (tId >= 0) {
+      if (tF) { tx0 = tx; ty0 = ty; }
       const tr = 4 / (innerWidth < innerHeight ? innerWidth : innerHeight); let jx = (tx - tx0) * tr, jy = (ty - ty0) * tr;
       jx = jx > 1 ? 1 : jx < -1 ? -1 : jx; jy = jy > 1 ? 1 : jy < -1 ? -1 : jy;
       lkx += jx * 1.5 * dt; lky += jy * dt;
     }
+    // the two sticks. The left ring stays where the finger went down, as that is the point the steering is measured
+    // from. Nothing is measured from the right one, so its ring is pulled along by a finger that leaves it
+    stk(0, tId >= 0, tx0, ty0, tx, ty);
+    const c = stk(1, aId >= 0, aX0, aY0, aX, aY); aX0 = aX - (aX - aX0) * c; aY0 = aY - (aY - aY0) * c;
     // mouse look through two cascaded low-pass stages
     const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
-    const sp = ks || tN > 1 ? 26 : 7, k = 1 - exp(-dt * 4.5), mf = tId >= 0 ? 0.7 : kf - kb, mr = kr - kl, mu = ku - kd, cp = cos(pitch), sy = sin(yaw), cw = cos(yaw);
+    const sp = ks || tN > 1 ? 26 : 7, k = 1 - exp(-dt * 4.5), mf = tF ? 0 : tId >= 0 ? 0.7 : kf - kb, mr = kr - kl, mu = ku - kd, cp = cos(pitch), sy = sin(yaw), cw = cos(yaw);
     const vx = F[VX] + ((sy * cp * mf + cw * mr) * sp - F[VX]) * k, vy = F[VY] + ((sin(pitch) * mf + mu) * sp - F[VY]) * k, vz = F[VZ] + ((-cw * cp * mf + sy * mr) * sp - F[VZ]) * k;
     let x = F[CX] + vx * dt, y = F[CY] + vy * dt, z = F[CZ] + vz * dt;
     const rad = sqrt(x * x + z * z); if (rad > 150) { x *= 150 / rad; z *= 150 / rad; }
@@ -788,8 +800,8 @@ const key = (e, v) => {
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
       else if (e.code === 'KeyM') mute();
-      else if (e.code === 'KeyC') clue = !clue;
-      else if (e.code === 'KeyG') { hunt = !hunt; $('n').hidden = $('x').hidden = !hunt; tally(); }
+      else if (e.code === 'KeyC') spot(!clue);
+      else if (e.code === 'KeyG') arm(!hunt);
       else if (e.code === 'Escape') ui(true);
       else if (e.code >= 'Digit1' && e.code <= 'Digit6') lookAt(...POSES[e.code.charCodeAt(5) - 49]);
     }
@@ -798,7 +810,7 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; held = false; };
+const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = aId = -1; tN = 0; held = tF = false; bFire.className = ''; };
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 canvas.addEventListener('click', capture);
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
@@ -806,18 +818,47 @@ addEventListener('mousemove', (e) => { if (document.pointerLockElement === canva
 addEventListener('mousedown', (e) => { if (!e.button && hunt && !menu && document.pointerLockElement === canvas) held = true; });
 addEventListener('mouseup', (e) => { if (!e.button) held = false; });
 addEventListener('blur', release);
+// Touch: a finger that goes down on the left half of the scene swims forward and steers. One that goes down on the
+// right half only turns the view, so a fish can be lined up without drifting into it. One of each can be down at once.
+// The thumb on the round button draws the sling and shoots.
+// The touch buttons show on phones, and anywhere else from the first touch on (class t on <html>)
+const root = document.documentElement; if (mob) root.className = 't';
+// The sticks drawn for the two thumbs (0 left, 1 right): a ring and a knob in it. At rest each waits in its bottom corner.
+// While its finger is down the ring is centred on (x0, y0) and the knob follows the finger at (x, y), held inside the ring.
+// Returns how much of the finger's way from the centre the knob could follow: 1 while the finger is inside
+const stks = [$('v'), $('z')], stkR = [0, 0], stkS = ['', ''];
+const stk = (i, on, x0, y0, x, y) => {
+  const el = stks[i]; let a = '', b = '', c = 1;
+  if (on) {
+    const r = stkR[i] || (stkR[i] = el.offsetWidth / 2), lim = r * 0.56, dx = x - x0, dy = y - y0, m = sqrt(dx * dx + dy * dy);
+    if (m > lim) c = lim / m;
+    a = `left:${x0 - r}px;top:${y0 - r}px;right:auto;bottom:auto`; b = `translate(${dx * c}px,${dy * c}px)`;
+  } else stkR[i] = 0;
+  if (a + b !== stkS[i]) { stkS[i] = a + b; el.className = on ? 'on' : ''; el.style.cssText = a; el.firstChild.style.transform = b; }
+  return c;
+};
 const touch = (e) => {
-  e.preventDefault(); sound(); tN = e.touches.length;
-  let f = null, first = false; for (let i = 0; i < tN; i++) if (e.touches[i].identifier === tId) f = e.touches[i];
-  if (!f) { tId = -1; if (tN) { f = e.touches[0]; tId = f.identifier; first = true; } }
-  if (f) {
-    // the touch axes turn with the page when it lies on its side
-    const x = rot.matches ? f.clientY : f.clientX, y = rot.matches ? -f.clientX : f.clientY, s = 1100 / min(innerWidth, innerHeight);
-    if (first) { tx0 = x; ty0 = y; } else { mdx += (x - tx) * s; mdy += (y - ty) * s; } // the view follows the finger at once
-    tx = x; ty = y;
+  e.preventDefault(); sound(); if (!root.className) root.className = 't';
+  // only the fingers on the scene: the one on the round button is not steering.
+  // The touch axes turn with the page when it lies on its side, and so does the line between the two halves
+  const T = e.targetTouches, n = T.length, R = rot.matches, half = (R ? innerHeight : innerWidth) / 2, s = (tF ? 550 : 1100) / min(innerWidth, innerHeight); // half as fast while aiming
+  let sw = -1, am = -1; for (let i = 0; i < n; i++) { const d = T[i].identifier; if (d === tId) sw = d; else if (d === aId) am = d; }
+  tId = sw; aId = am; // a finger that was lifted is let go
+  for (let i = 0; i < n; i++) {
+    const f = T[i], d = f.identifier, x = R ? f.clientY : f.clientX, y = R ? innerWidth - f.clientX : f.clientY; // where the finger is on the turned page
+    // a finger nobody follows yet takes the job of the half it is on, if that job is free
+    if (d !== tId && d !== aId) { if (x < half) { if (tId < 0) { tId = d; tx0 = tx = x; ty0 = ty = y; } } else if (aId < 0) { aId = d; aX0 = aX = x; aY0 = aY = y; } }
+    // the view follows either finger at once
+    if (d === tId) { mdx += (x - tx) * s; mdy += (y - ty) * s; tx = x; ty = y; }
+    else if (d === aId) { mdx += (x - aX) * s; mdy += (y - aY) * s; aX = x; aY = y; }
   }
+  tN = n - (aId >= 0); // the aiming finger is not the second finger that speeds the swim up
 };
 for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(n, touch, { passive: false });
+// the round button: a thumb down draws the sling and stops the swimming, lifting it shoots
+const fire = (e) => { e.preventDefault(); sound(); held = tF = hunt && !menu && e.targetTouches.length > 0; bFire.className = held ? 'on' : ''; };
+for (const n of ['touchstart', 'touchend', 'touchcancel']) bFire.addEventListener(n, fire, { passive: false });
+bSling.onclick = () => arm(!hunt); bClue.onclick = () => spot(!clue);
 
 // ---------------------------------------------------------------- menu
 // The scene keeps rendering (blurred by CSS) behind the menu. Esc, losing the mouse or the corner button open it.
@@ -841,7 +882,7 @@ $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.classN
 document.addEventListener('pointerlockchange', () => ui(!document.pointerLockElement));
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-lookAt(...POSES[0]);
+lookAt(...POSES[0]); arm(true);
 await say('Letting the light in…', 1, 400);
 render(); await Q.onSubmittedWorkDone();
 setTimeout(keep, 15e3, 'abyssalLoad', ''); // the load counts as survived after 15 s of frames

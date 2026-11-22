@@ -121,6 +121,32 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #n { position: absolute; left: 1.2em; bottom: 1em; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 1px 6px #000; pointer-events: none; }
 #x { position: absolute; left: 50%; top: 50%; width: .5em; height: .5em; margin: -.25em; box-sizing: border-box; border: 2px solid #e8fbffb3; border-radius: 50%; box-shadow: 0 0 4px #0009; pointer-events: none; }
 body:not(.g) #n, body:not(.g) #x { visibility: hidden; }
+/* touchscreens (class t on <html>): next to the menu button, one button that shows or hides the clue arrow and one that
+   puts the sling away or takes it out, each lit while it is on; under the right thumb, a round one that draws the sling
+   and shoots. Like the menu button, gone while the mouse is captured */
+#j { position: absolute; top: .98em; right: 5em; display: none; gap: .6em; font-size: .8em; }
+#j button, #t {
+  background: #03222dd9; box-shadow: inset 0 0 0 2px #7ff3ff, 0 .3em 1em #0009;
+  color: #e8fbff; opacity: .8; touch-action: none;
+}
+#j button { padding: .86em 1em; }
+#j button:not(.on) { opacity: .45; }
+#t { position: absolute; display: none; right: 1.6em; bottom: 1.6em; width: 5.5em; height: 5.5em; padding: 0; border-radius: 50%; background: #03222d80; }
+#t::after { content: ''; width: 36%; height: 36%; border-radius: 50%; background: #7ff3ffb3; transition: transform .6s; }
+#t.on { opacity: 1; }
+#t.on::after { transform: scale(2.2); }
+.t .g:not(.p) #j, .t .g:not(.p) #t:not([hidden]) { display: flex; }
+/* the two sticks, one for each thumb: a ring, and in it a knob that follows the finger. They wait in the bottom corners
+   and jump under the finger when it goes down (class on). Only drawn: the touches go through to the scene */
+#v, #z {
+  position: absolute; left: 1.6em; bottom: 3.4em; display: none; box-sizing: border-box; width: min(36vmin, 13em); height: min(36vmin, 13em);
+  border: 2px solid #7ff3ff; border-radius: 50%; opacity: .35; pointer-events: none;
+}
+#z { left: auto; right: 8.6em; }
+#v i, #z i { position: absolute; inset: 29%; border-radius: 50%; background: #7ff3ff80; }
+#v:not(.on) i, #z:not(.on) i { transition: transform .2s; }
+#v.on, #z.on { opacity: .8; }
+.t .g:not(.p) #v, .t .g:not(.p) #z { display: block; }
 </style>
 </head>
 <body class=l>
@@ -148,7 +174,7 @@ body:not(.g) #n, body:not(.g) #x { visibility: hidden; }
           <i><b>C</b></i>Clue
         </p>
       </div>
-      <p id=h>Hold to swim forward · slide to steer · second finger to go faster</p>
+      <p id=h>Left side: hold to swim forward, slide to steer · a second finger there to go faster<br>Right side: slide to look around and aim without swimming<br>Round button: hold to draw the sling, let go to shoot</p>
     </div>
   </div>
   <p id=f>
@@ -157,8 +183,10 @@ body:not(.g) #n, body:not(.g) #x { visibility: hidden; }
   </p>
 </div>
 <button id=o aria-label=Menu>≡</button>
+<p id=j><button id=u>Clue</button><button id=y>Sling</button></p><button id=t aria-label="Draw and shoot"></button>
+<i id=v><i></i></i><i id=z><i></i></i>
 <pre id=i></pre>
-<p id=n hidden></p><i id=x hidden></i>
+<p id=n></p><i id=x></i>
 <script>
 /*SCRIPT*/
 </script>

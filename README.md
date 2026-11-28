@@ -1,16 +1,22 @@
 # Abyssal Garden
 
-**A dreamy underwater world you can swim through, right in your browser.**
-
-Towering kelp forests, sunbeams pouring through a rippling surface, a sunken ship, manta rays gliding overhead.
-And all of it is made by code: no images, no 3D models, no sound files. The whole world fits in **one HTML file** of about 117 KB.
-
 > **This is a fork** of [Abyssal Garden by Maksymilian Dendura (Noniv)](https://github.com/Noniv/abyssal-garden).
 > The world, the renderer, the light, the sound and the idea are all his, and they are remarkable: a whole sea you
 > can swim through, sculpted and drawn from nothing but code, in a file smaller than most photos. Go and see the
 > original first. This fork adds lionfish and a way to hunt them; see [What this fork adds](#what-this-fork-adds) and [Why lionfish](#why-lionfish).
 
+**A dreamy underwater world you can swim through, right in your browser.**
+
+Towering kelp forests, sunbeams pouring through a rippling surface, a sunken ship, manta rays gliding overhead.
+And all of it is made by code: no images, no 3D models, no sound files. The whole world fits in **one HTML file** of about 121 KB.
+
 ![Kelp forest with a stone whale tail and a manta ray](.github/screenshots/whale-fluke.jpg)
+
+## Play
+
+**[lionfish.elcanodid.it](https://lionfish.elcanodid.it)**: this fork, ready to play in your browser. Wait a few seconds while the world is built, then press **Dive in**.
+
+It needs a browser with **WebGPU**: Chrome or Edge on a desktop computer work best. It runs on phones too, with on-screen controls (experimental).
 
 ## Try it
 

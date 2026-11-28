@@ -43,9 +43,9 @@ On Linux with Chromium, if you see *"No WebGPU adapter found"*, close Chromium a
 
 The original is a place to drift through and look at. This fork puts a sling in your hand when you dive in. Press **G** to put it away and it is the original again: everything below is on top of the original, and nothing of the original was removed.
 
-- **Lionfish.** 100 of them, built from code like everything else: a boxy head, tall dorsal spines each with its flag of skin, wide pectoral fans, banded and spotted fins. They hover nose-down and barely move, as real ones do. They are always in the same places, where a diver would look: in and around the wreck, in the tunnels, under the deep arches, in front of each viewpoint, at the whale tail and in the deep gardens.
+- **Lionfish.** 100 of them, built from code like everything else: a boxy head, tall dorsal spines each with its flag of skin, wide pectoral fans, banded and spotted fins. They hover nose-down and barely move, as real ones do, until something startles them. They are always in the same places, where a diver would look: in and around the wreck, in the tunnels, under the deep arches, in front of each viewpoint, at the whale tail and in the deep gardens.
 - **A hunt with a Hawaiian sling.** The sling is out from the start; **G** puts it away and takes it out again. Hold the mouse button to draw the spear back against the bands, let go to shoot; the longer you hold, the farther it flies. The spear comes back on its line.
-- **Fish that react.** A spear that passes close to a lionfish without hitting it sends it darting a few metres away. Swimming up to them does nothing.
+- **Fish that react.** A spear that passes close to a lionfish without hitting it sends it darting a few metres away. So does a diver about to touch it: you can come as close as you like, and it is off the moment you would bump into it. A lionfish that has been startled once stays wary: instead of hovering it swims laps around its new spot, so the next shot at it has to be led.
 - **A catch tube.** A speared fish is pushed into a see-through tube through a funnel of flaps and stays there when the spear comes out. The tube shows its last three fish, and a tally counts the catch. Caught fish do not come back until you reload the page.
 - **A clue.** **C** shows a small glowing arrow under the aiming ring that points at the nearest lionfish still free.
 - **Sounds** for the shot, the hit, the tube and the catch, synthesized like the rest.
@@ -53,7 +53,7 @@ The original is a place to drift through and look at. This fork puts a sling in 
 
 What is different from the original, apart from the additions:
 
-- The file is larger: about 119 KB against the original's 96 KB.
+- The file is larger: about 121 KB against the original's 96 KB.
 - The rest of the world is unchanged. The lionfish are placed with their own random seed after everything else, so every kelp stalk, rock and fish school is where the original put it.
 - On a touchscreen there are three more buttons in the scene: a round one to draw the sling and shoot, **Sling** to put it away and **Clue** for the arrow. The right half of the scene only turns the view, to aim; the original swims wherever you touch. A stick is drawn for each thumb, a ring with a knob that follows the finger. The viewpoints still need a keyboard.
 - The performance figures further down are the original author's measurements and were not taken again for this fork.

@@ -577,25 +577,33 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   return fin(fog(c, i.wp, z));
 }
 // lionfish: a = home + heading, b = seed, drift radius, size, phase. It hovers nose-down around its home and turns slowly.
+// Once it has been startled it is wary (seed + 1): it swims laps around its home, heading along them, and beats its tail.
+// The program follows the same motion (lionAt)
 // On its fins the normal carries the ray number and the kind of fin (see meshLionfish)
 struct VL { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) fa: f32, @location(6) fd: vec2f };
 @vertex fn vsLion(i: VI) -> VL {
   var o: VL;
-  let t = g.cam.w; let s = i.b.x; let ph = i.b.w * TAU;
+  let t = g.cam.w; let s = fract(i.b.x); let ph = i.b.w * TAU;
   // a negative size: speared, it stays where the program puts it; size 0: caught, nothing is drawn
   let on = i.b.z < 0.;
+  let wary = i.b.x >= 1. && !on;
   // b.y = drift radius (under 1) + 100 x how startled it is: a startled fish is moved by the program and holds its heading
   let calm = 1. - floor(i.b.y) * .01; let dr = fract(i.b.y) * calm;
-  let P = i.a.xyz + select(vec3f(dr * sin(t * .11 + ph), .12 * calm * sin(t * .23 + ph * 3.), dr * .7 * sin(t * .083 + ph * 2.)), vec3f(0.), on);
-  let yaw = i.a.w + select((.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph)) * calm, 0., on);
-  let pit = select((.12 * sin(t * .13 + ph * 7.) - .18) * calm, i.b.w, on); // speared: b.w is its pitch
+  // wary: a lap of up to 1.6 x the radius in b.y, at up to about 1 m/s, one way or the other, now wider and now tighter
+  let R = max(fract(i.b.y), .0625) * 1.6; let gd = select(1., -1., s > .5); let th = gd * t * min(1.1 / R, 2.) * (.85 + .3 * s) + ph;
+  let lm = R * (.8 + .2 * sin(t * .31 + ph * 3.)) * calm;
+  let lap = vec3f(lm * cos(th), .22 * calm * sin(t * .8 + ph * 3.), lm * .75 * sin(th));
+  let dy = atan2(gd * .75 * cos(th), -gd * sin(th)) - i.a.w; // from the heading the program gave it to the way the lap goes
+  let P = i.a.xyz + select(select(vec3f(dr * sin(t * .11 + ph), .12 * calm * sin(t * .23 + ph * 3.), dr * .7 * sin(t * .083 + ph * 2.)), lap, wary), vec3f(0.), on);
+  let yaw = i.a.w + select(select(.7 * sin(t * .07 + ph * 5.) + .25 * sin(t * .19 + ph), dy - TAU * round(dy / TAU), wary) * calm, 0., on);
+  let pit = select(select(.12 * sin(t * .13 + ph * 7.) - .18, .19 * cos(t * .8 + ph * 3.), wary) * calm, i.b.w, on); // speared: b.w is its pitch
   let T = vec3f(cos(yaw) * cos(pit), sin(pit), sin(yaw) * cos(pit));
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   var l = i.p; let f = i.n.w; let af = max(abs(f) - .06, 0.) / .94; let r = i.n.x * 15.875;
   // going into the tube the fins fold back along the body: b.y of a speared fish says how far
   l = vec3f(l.x, l.yz * (1. - .72 * select(0., i.b.y, on) * step(.03, abs(f))));
   // a slow wave down the body, then the fins: the median ones sway sideways, the paired ones wave up and down, ray after ray
-  l.z += (sin(t * 1.7 + s * 50. + l.x * 4.) * .05 + sin(t * 15. + l.x * 5.) * .13 * (1. - calm)) * max(.3 - l.x, 0.); // startled: a fast tail beat
+  l.z += (sin(t * 1.7 + s * 50. + l.x * 4.) * .05 + sin(t * 15. + l.x * 5.) * .13 * (1. - calm) + sin(t * 7. + l.x * 5.) * .06 * calm * f32(wary)) * max(.3 - l.x, 0.); // startled: a fast tail beat; wary: a steady one
   let w = sin(t * 1.2 + s * 31. + r * .5 - af * 2.) * af * af;
   l += vec3f(0., select(w * .09, 0., f > 0.), select(0., w * .08, f > 0.));
   // too small to matter past 75 m: shrunk away by 100 m
